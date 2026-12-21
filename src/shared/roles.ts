@@ -38,8 +38,13 @@ export function role(id: string) {
 }
 export const suggested: Record<Profile['businessKind'], string[]> = {
   retail: ['line', 'marketing', 'books'],
-  online: ['shopee', 'orders', 'line'],
+  online: ['orders', 'line', 'marketing'],
+  shopee: ['shopee', 'orders', 'line'],
   restaurant: ['instagram', 'line', 'marketing'],
+  beauty: ['instagram', 'line', 'admin'],
+  tutoring: ['line', 'admin', 'facebook'],
+  clinic: ['admin', 'line', 'books'],
+  studio: ['marketing', 'books', 'admin'],
   services: ['line', 'admin', 'books'],
   other: ['marketing', 'admin'],
 }

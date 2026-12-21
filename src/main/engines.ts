@@ -2,11 +2,17 @@ import { spawn } from 'node:child_process'
 import { accessSync, constants, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { posix, win32 } from 'node:path'
+import { helpPages } from '../shared/model'
 import type { Availability, Engine, Failure } from '../shared/model'
 
+// Only the exact setup pages can be handed to the operating system.
+export function allowedHelpPage(url: string) {
+  return Object.values(helpPages).includes(url) || url === 'https://chatgpt.com/codex'
+}
+
 const commands = {
-  claude: { binary: 'claude', args: ['-p'] },
-  chatgpt: { binary: 'codex', args: ['exec', '--skip-git-repo-check', '-'] },
+  claude: { binary: 'claude', args: ['-p', '--setting-sources', 'project'] },
+  chatgpt: { binary: 'codex', args: ['exec', '--skip-git-repo-check', '--ignore-user-config', '-c', 'project_doc_max_bytes=0', '-'] },
   antigravity: { binary: 'agy', args: ['-p'], experimental: true },
 }
 const timeout = 300_000 // ceiling: each provider has five minutes to respond.

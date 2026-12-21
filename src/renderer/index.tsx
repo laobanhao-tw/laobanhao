@@ -123,7 +123,7 @@ function DraftActions({ draft, body, close }: { draft: Draft; body: string; clos
         </button>
       )}
       {draft.status === 'new' && (
-        <button className="primary" disabled={!body.trim()} onClick={() => save('approved')}>
+        <button className={close ? 'primary' : undefined} disabled={!body.trim()} onClick={() => save('approved')}>
           {t('approve')}
         </button>
       )}
@@ -225,7 +225,7 @@ function Inbox({ data }: { data: Office }) {
               />
               <path d="M81 6L85 14L92 17L85 20L81 28L78 20L70 17L78 14Z" fill="#db6838" />
             </svg>
-            <h3>{t('empty')}</h3>
+            <h3>{t(tab === 'new' ? 'empty' : `empty_${tab}`)}</h3>
             {tab === 'new' && <p>{t('emptyHelp')}</p>}
           </div>
         )}
@@ -247,7 +247,7 @@ function Desktop({ data }: { data: Office }) {
         <Logo />
         <strong className="business">{profile.businessName}</strong>
         <nav>
-          <button className="primary" onClick={() => set('hire')}>
+          <button onClick={() => set('hire')}>
             <span aria-hidden="true">＋</span>
             {t('hire')}
           </button>
@@ -261,7 +261,7 @@ function Desktop({ data }: { data: Office }) {
       </header>
       <main className="workspace">
         <div className="left">
-          <Floor members={data.members} task={task} edit={set} />
+          <Floor members={data.members} furniture={data.furniture} task={task} edit={set} />
           <section className="composer">
             <div className="row">
               <Person {...assistant.look} />

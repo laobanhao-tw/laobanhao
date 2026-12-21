@@ -1,5 +1,12 @@
 export const engines = ['demo', 'claude', 'chatgpt', 'antigravity', 'deepseek'] as const
-export const kinds = ['retail', 'online', 'restaurant', 'services', 'other'] as const
+export const kinds = ['retail', 'online', 'shopee', 'restaurant', 'beauty', 'tutoring', 'clinic', 'studio', 'services', 'other'] as const
+export const furnishings = ['plant', 'sofa', 'bookshelf', 'dispenser', 'whiteboard', 'rug'] as const
+export const helpPages = {
+  claude: 'https://claude.ai/download',
+  chatgpt: 'https://openai.com/codex/',
+  antigravity: 'https://antigravity.google/download',
+  deepseek: 'https://platform.deepseek.com/api_keys',
+}
 export const shirts = [
   '#11796e',
   '#23639a',
@@ -24,6 +31,7 @@ export type Profile = {
 }
 export type Look = { seed: number; shirt: string }
 export type Tile = { x: number; y: number }
+export type Decoration = { id: string; kind: (typeof furnishings)[number]; desk: Tile }
 export type Hire = { name: string; roleId: string; engine: Engine; look: Look }
 export type Member = Hire & { id: string; isAssistant: boolean; desk: Tile }
 export type Status = 'working' | 'done' | 'problem'
@@ -56,14 +64,17 @@ export type Draft = {
   channel?: string
   status: 'new' | 'approved' | 'dismissed'
 }
-export type Office = { profile: Profile | null; members: Member[]; tasks: Task[]; drafts: Draft[] }
+export type Office = { profile: Profile | null; members: Member[]; furniture: Decoration[]; tasks: Task[]; drafts: Draft[] }
 export type API = {
   read(): Promise<Office>
   detect(): Promise<Availability>
+  openHelp(url: string): Promise<void>
   saveKey(key: string): Promise<void>
   setup(profile: Profile, team: Hire[]): Promise<void>
   settings(language: Language, engine: Engine): Promise<void>
   member(hire: Hire, id?: string): Promise<void>
+  addFurniture(kind: Decoration['kind']): Promise<void>
+  removeFurniture(id: string): Promise<void>
   move(id: string, tile: Tile): Promise<void>
   submit(text: string): Promise<void>
   copyDraft(id: string, body: string): Promise<void>

@@ -1,18 +1,18 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, session } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, session, shell } from 'electron'
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { engines, kinds, shirts, type API, type Hire, type Office, type Task } from '../shared/model'
+import { engines, furnishings, kinds, shirts, type API, type Hire, type Office, type Task } from '../shared/model'
 import { role } from '../shared/roles'
 import { translate } from '../shared/i18n'
-import { firstFree, free } from '../renderer/office/grid'
-import { detectEngines, runEngine } from './engines'
+import { firstFree, floorSize, free } from '../renderer/office/grid'
+import { allowedHelpPage, detectEngines, runEngine } from './engines'
 import { perform } from './tasks'
 
 const root = app.getPath('userData')
 const file = join(root, 'office.json')
 const secret = join(root, 'deepseek.bin')
-let office: Office = { profile: null, members: [], tasks: [], drafts: [] }
+let office: Office = { profile: null, members: [], furniture: [], tasks: [], drafts: [] }
 let win: BrowserWindow
 
 function requireValid(condition: unknown): asserts condition {
@@ -41,8 +41,19 @@ function validate(h: Hire): Hire {
     look: { shirt: h.look.shirt, seed: h.look.seed },
   }
 }
+function occupied() {
+  return [...office.members, ...office.furniture].map((item) => item.desk)
+}
+function corners(members: Office['members']) {
+  const desks = members.map((m) => m.desk)
+  const { cols, rows } = floorSize(desks.length)
+  return [0, 1, 2, 3].flatMap((i): Office['furniture'] => {
+    const desk = { x: i % 2 ? cols - 1 : 0, y: i < 2 ? 0 : rows - 1 }
+    return free(desk, desks) ? [{ id: randomUUID(), kind: i === 0 || i === 3 ? 'plant' : 'bookshelf', desk }] : []
+  })
+}
 function hire(h: Hire) {
-  const desk = firstFree(office.members.map((m) => m.desk))
+  const desk = firstFree(occupied())
   office.members.push({ ...h, desk, id: randomUUID(), isAssistant: h.roleId === 'assistant' })
 }
 function key() {
@@ -55,6 +66,10 @@ const actions: Omit<API, 'onChange'> = {
   },
   async detect() {
     return detectEngines(existsSync(secret))
+  },
+  async openHelp(url) {
+    requireValid(allowedHelpPage(url))
+    await shell.openExternal(url)
   },
   async saveKey(value) {
     requireValid(safeStorage.isEncryptionAvailable())
@@ -92,6 +107,7 @@ const actions: Omit<API, 'onChange'> = {
         m.desk = { x: seats[i][0], y: seats[i][1] }
       })
     }
+    office.furniture = corners(office.members)
   },
   async settings(language, engine) {
     requireValid(office.profile && ['en', 'zh-TW'].includes(language) && engines.includes(engine))
@@ -108,16 +124,19 @@ const actions: Omit<API, 'onChange'> = {
     if (id === undefined) hire(h)
     else office.members[i] = { ...office.members[i], ...h }
   },
+  async addFurniture(kind) {
+    requireValid(office.profile && furnishings.includes(kind))
+    office.furniture.push({ id: randomUUID(), kind, desk: firstFree(occupied()) })
+  },
+  async removeFurniture(id) {
+    const index = office.furniture.findIndex((item) => item.id === id)
+    requireValid(index >= 0)
+    office.furniture.splice(index, 1)
+  },
   async move(id, tile) {
-    const m = office.members.find((m) => m.id === id)
-    requireValid(
-      m &&
-        free(
-          tile,
-          office.members.map((m) => m.desk),
-        ),
-    )
-    m.desk = { x: tile.x, y: tile.y }
+    const item = [...office.members, ...office.furniture].find((item) => item.id === id)
+    requireValid(item && free(tile, occupied()))
+    item.desk = { x: tile.x, y: tile.y }
   },
   async copyDraft(id, body) {
     requireValid(office.drafts.some(d => d.id === id) && typeof body === 'string' && body.trim())
@@ -151,8 +170,11 @@ const actions: Omit<API, 'onChange'> = {
       task,
       (member, prompt, demo) => {
         requireValid(/^[0-9a-f-]{36}$/.test(member.id))
-        const cwd = join(root, 'members', member.id)
-        mkdirSync(cwd, { recursive: true })
+        const cwd = join(root, 'workdir')
+        if (member.engine !== 'demo' && member.engine !== 'deepseek') {
+          mkdirSync(cwd, { recursive: true, mode: 0o700 })
+          requireValid(lstatSync(cwd).isDirectory() && readdirSync(cwd).length === 0)
+        }
         return runEngine(member.engine, { prompt, cwd, demo, key })
       },
       save,
@@ -174,6 +196,18 @@ app
       const data = JSON.parse(readFileSync(file, 'utf8')) as Office
       requireValid(data.profile && data.members.some((m) => m.isAssistant) && Array.isArray(data.drafts))
       data.members.forEach(validate)
+      if (data.furniture === undefined) data.furniture = corners(data.members)
+      requireValid(Array.isArray(data.furniture))
+      const ids = new Set(data.members.map((m) => m.id))
+      const tiles = data.members.map((m) => m.desk)
+      for (const item of data.furniture) {
+        requireValid(furnishings.includes(item.kind) && clean(item.id) && !ids.has(item.id))
+        const { x, y } = item.desk
+        requireValid(Number.isSafeInteger(x) && Number.isSafeInteger(y) && x >= 0 && y >= 0 &&
+          !tiles.some((tile) => tile.x === x && tile.y === y))
+        ids.add(item.id)
+        tiles.push(item.desk)
+      }
       for (const task of data.tasks) {
         if (task.status === 'working') task.status = 'problem'
         for (const step of task.steps) if (step.status === 'working') step.status = 'problem'
@@ -203,9 +237,9 @@ app
     for (const [name, fn] of Object.entries(actions)) {
       ipcMain.handle(name, async (event, ...args) => {
         requireValid(event.senderFrame === win.webContents.mainFrame)
-        const mutates = !['read', 'detect', 'saveKey', 'submit', 'copyDraft'].includes(name)
+        const mutates = !['read', 'detect', 'openHelp', 'saveKey', 'submit', 'copyDraft'].includes(name)
         const previous = mutates
-          ? structuredClone({ profile: office.profile, members: office.members, drafts: office.drafts })
+          ? structuredClone({ profile: office.profile, members: office.members, furniture: office.furniture, drafts: office.drafts })
           : null
         try {
           const result = await Reflect.apply(fn, null, args)

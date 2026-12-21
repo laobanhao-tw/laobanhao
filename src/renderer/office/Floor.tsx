@@ -1,9 +1,9 @@
 import { Furniture } from './Furniture'
-import { useRef, useState, type PointerEvent } from 'react'
+import { useRef, useState, type ButtonHTMLAttributes, type PointerEvent } from 'react'
 import { floorSize, free } from './grid'
 import { DeskArt } from '../look/Person'
 import { role } from '../../shared/roles'
-import type { Member, Task, Tile } from '../../shared/model'
+import { furnishings, type Decoration, type Member, type Task, type Tile } from '../../shared/model'
 import { act, t, useOffice } from '../state'
 
 function status(m: Member, task?: Task) {
@@ -24,10 +24,12 @@ const arrows: Record<string, number[]> = {
 }
 export function Floor({
   members,
+  furniture,
   task,
   edit,
 }: {
   members: Member[]
+  furniture: Decoration[]
   task?: Task
   edit: (m: Member) => void
 }) {
@@ -35,8 +37,9 @@ export function Floor({
   const [arrange, toggle] = useState(false)
   const [target, highlight] = useState<Tile>()
   const grid = useRef<HTMLDivElement>(null)
-  const { cols, rows } = floorSize(members.length)
-  const desks = members.map((m) => m.desk)
+  const [kind, select] = useState<Decoration['kind']>('plant')
+  const desks = [...members, ...furniture].map((item) => item.desk)
+  const { cols, rows } = floorSize(desks.length, desks)
   function hit(e: PointerEvent) {
     const r = grid.current!.getBoundingClientRect()
     const tile = {
@@ -45,20 +48,52 @@ export function Floor({
     }
     return free(tile, desks) ? tile : undefined
   }
-  function move(m: Member, tile?: Tile) {
+  function move(m: Member | Decoration, tile?: Tile) {
     if (tile && free(tile, desks)) void act(window.office.move(m.id, tile))
     highlight(undefined)
+  }
+  function movement(m: Member | Decoration): ButtonHTMLAttributes<HTMLButtonElement> {
+    if (!arrange) return {}
+    return {
+      onPointerDown(e) {
+        if (e.button === 0) e.currentTarget.setPointerCapture(e.pointerId)
+      },
+      onPointerMove(e) {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) highlight(hit(e))
+      },
+      onPointerUp(e) {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) move(m, hit(e))
+      },
+      onLostPointerCapture: () => highlight(undefined),
+      onKeyDown(e) {
+        if (!arrows[e.key]) return
+        e.preventDefault()
+        const [dx, dy] = arrows[e.key]
+        move(m, { x: m.desk.x + dx, y: m.desk.y + dy })
+      },
+    }
   }
   const cell = ({ x, y }: Tile) => ({ gridColumn: x + 1, gridRow: y + 1 })
   return (
     <section className="floor">
       <div className="row heading">
         <h2>{t('office')}</h2>
-        <span>{arrange ? t('arranging') : t('members', { total: members.length })}</span>
+        {arrange ? (
+          <>
+            <select aria-label={t('furniture')} value={kind}
+              onChange={(e) => select(e.target.value as Decoration['kind'])}>
+              {furnishings.map((item) => <option key={item} value={item}>{t(item)}</option>)}
+            </select>
+            <button onClick={() => act(window.office.addFurniture(kind))}>{t('addFurniture')}</button>
+          </>
+        ) : (
+          <span>{members.length <= 1 ? t('solo') : t('members', { total: members.length })}</span>
+        )}
         <button aria-pressed={arrange} className="small" onClick={() => toggle(!arrange)}>
           {t(arrange ? 'finish' : 'arrange')}
         </button>
       </div>
+      {arrange && <p className="move-help">{t('arranging')}</p>}
       <div className="board">
         <div
           className={'tiles' + (arrange ? ' moving' : '')}
@@ -71,12 +106,10 @@ export function Floor({
             backgroundSize: `${100 / cols}% ${100 / rows}%`,
           }}
         >
-          {!arrange && (
-            <>
-              <svg className="fixtures" aria-hidden="true" viewBox="0 0 600 400" preserveAspectRatio="none">
-                <defs>
-                  <Furniture />
-                </defs>
+          <svg className="fixtures" aria-hidden="true" viewBox="0 0 600 400" preserveAspectRatio="none">
+            <defs><Furniture /></defs>
+            {!arrange && (
+              <>
                 <rect x="87" y="93" width="426" height="214" rx="18" fill="#e7ab69" opacity=".22" />
                 <rect
                   x="93"
@@ -95,35 +128,25 @@ export function Floor({
                     <path d={`M${x + 5} 5h37m5 0h37`} stroke="#95c9c7" strokeWidth="6" />
                   </g>
                 ))}
-              </svg>
-              {[
-                [0, 0],
-                [cols - 1, 0],
-                [0, rows - 1],
-                [cols - 1, rows - 1],
-              ].map(
-                ([x, y], i) =>
-                  free({ x, y }, desks) && (
-                    <svg
-                      key={i}
-                      style={cell({ x, y })}
-                      className="furniture"
-                      aria-hidden="true"
-                      viewBox="0 0 100 100"
-                    >
-                      {i === 0 || i === 3 ? (
-                        <use href="#tree" x="50" y="52" />
-                      ) : (
-                        <use
-                          href="#shelf"
-                          transform={i === 1 ? 'translate(10,18) scale(.83)' : 'translate(10,53) scale(.83)'}
-                        />
-                      )}
-                    </svg>
-                  ),
+              </>
+            )}
+          </svg>
+          {furniture.map((item) => (
+            <div className="furniture" key={item.id} style={cell(item.desk)}>
+              <button
+                className="piece"
+                disabled={!arrange}
+                aria-label={t('position', { item: t(item.kind), col: item.desk.x + 1, row: item.desk.y + 1 })}
+                {...movement(item)}
+              >
+                <svg aria-hidden="true" viewBox="0 0 100 100"><use href={'#' + item.kind} /></svg>
+              </button>
+              {arrange && (
+                <button className="remove" aria-label={t('removeFurniture', { item: t(item.kind) })}
+                  onClick={() => act(window.office.removeFurniture(item.id))}>×</button>
               )}
-            </>
-          )}
+            </div>
+          ))}
           {target && <div className="target" style={cell(target)} />}
           {members.map((m) => {
             const s = status(m, task)
@@ -145,22 +168,7 @@ export function Floor({
                 onClick={() => {
                   if (!arrange) edit(m)
                 }}
-                onPointerDown={(e) => {
-                  if (arrange && e.button === 0) e.currentTarget.setPointerCapture(e.pointerId)
-                }}
-                onPointerMove={(e) => {
-                  if (e.currentTarget.hasPointerCapture(e.pointerId)) highlight(hit(e))
-                }}
-                onPointerUp={(e) => {
-                  if (arrange && e.currentTarget.hasPointerCapture(e.pointerId)) move(m, hit(e))
-                }}
-                onLostPointerCapture={() => highlight(undefined)}
-                onKeyDown={(e) => {
-                  if (!arrange || !arrows[e.key]) return
-                  e.preventDefault()
-                  const [dx, dy] = arrows[e.key]
-                  move(m, { x: m.desk.x + dx, y: m.desk.y + dy })
-                }}
+                {...movement(m)}
               >
                 <DeskArt {...m.look} />
                 <b>{m.name}</b>

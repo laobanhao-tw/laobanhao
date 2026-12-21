@@ -9,6 +9,8 @@
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
+    "dist:mac": "npm run build && electron-builder --mac dmg --publish never",
+    "dist:win": "npm run build && electron-builder --win nsis --publish never",
     "typecheck": "tsc --noEmit",
     "test": "vitest run tests/unit",
     "e2e": "npm run build && playwright test --trace off"

@@ -3,8 +3,8 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { firstFree, floorSize, free } from '../../src/renderer/office/grid'
 import { features, Person } from '../../src/renderer/look/Person'
-import { shirts, type Member, type Office, type Task } from '../../src/shared/model'
-import { role, roles, validateRole } from '../../src/shared/roles'
+import { engines, furnishings, kinds, shirts, type Member, type Office, type Task } from '../../src/shared/model'
+import { role, roles, suggested, validateRole } from '../../src/shared/roles'
 import { EngineError } from '../../src/main/engines'
 import { demoPlan, getPlan, parsePlan, perform } from '../../src/main/tasks'
 import en from '../../resources/locales/en.json'
@@ -34,6 +34,15 @@ it('uses the first empty desk and rejects occupied, fractional and outside tiles
     desks.push(next)
   }
 })
+it('counts furniture for growth and keeps occupied edge tiles reachable after removal', () => {
+  const tiles = Array.from({ length: 10 }, (_, i) => ({ x: i % 6, y: Math.floor(i / 6) }))
+  const piece = firstFree(tiles)
+  expect(floorSize(tiles.length + 1).rows).toBe(5)
+  expect(free(piece, [...tiles, piece])).toBe(false)
+  const edge = { x: 2, y: 4 }
+  expect(floorSize(10, [...tiles.slice(1), edge]).rows).toBe(5)
+  expect(free({ x: 3, y: 4 }, [...tiles.slice(1), edge])).toBe(true)
+})
 it('renders deterministic people with varied hair and accessories', () => {
   const look = { seed: 93, shirt: shirts[4] }
   const draw = () => renderToStaticMarkup(createElement(Person, look))
@@ -52,6 +61,21 @@ it('keeps matching, nonempty translations and interpolation fields', () => {
       expect(text).not.toContain('\u2014')
     }
     expect(en[key].match(/{{\w+}}/g)?.sort()).toEqual(zh[key].match(/{{\w+}}/g)?.sort())
+  }
+})
+it('names all business kinds, furnishings and setup actions in both languages', () => {
+  for (const kind of kinds) {
+    expect(suggested[kind].length).toBeGreaterThan(0)
+    for (const id of suggested[kind]) expect(role(id).id).not.toBe('assistant')
+  }
+  for (const locale of [en, zh]) {
+    for (const key of [...kinds, ...furnishings]) expect(locale[key].trim()).toBeTruthy()
+    for (const id of engines) {
+      if (id === 'demo') continue
+      expect(locale[`open_${id}`].trim()).toBeTruthy()
+      expect(locale[`help_${id}`].split('\n').length).toBeGreaterThanOrEqual(2)
+    }
+    expect(Object.values(locale).join(' ')).not.toMatch(/終端機|命令列|\b(terminal|CLI|PATH|API)\b/i)
   }
 })
 it('loads all required roles and rejects incomplete languages in nested items', () => {
@@ -129,6 +153,7 @@ describe('delegation', () => {
     const office: Office = {
       members: team.map((m) => ({ ...m, engine: 'claude' })),
       tasks: [task],
+      furniture: [],
       drafts: [],
       profile: { ownerName: 'A', businessName: 'B', businessKind: 'other', language: 'en', defaultEngine: 'claude' },
     }
@@ -151,6 +176,7 @@ describe('delegation', () => {
       const office: Office = {
         members: team,
         tasks: [task],
+        furniture: [],
         drafts: [],
         profile: {
           ownerName: 'Mei',

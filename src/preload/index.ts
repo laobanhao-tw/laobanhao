@@ -4,10 +4,13 @@ import type { API, Office } from '../shared/model'
 const api: API = {
   read: () => ipcRenderer.invoke('read'),
   detect: () => ipcRenderer.invoke('detect'),
+  openHelp: (url) => ipcRenderer.invoke('openHelp', url),
   saveKey: (key) => ipcRenderer.invoke('saveKey', key),
   setup: (profile, team) => ipcRenderer.invoke('setup', profile, team),
   settings: (lang, engine) => ipcRenderer.invoke('settings', lang, engine),
   member: (hire, id) => ipcRenderer.invoke('member', hire, id),
+  addFurniture: (kind) => ipcRenderer.invoke('addFurniture', kind),
+  removeFurniture: (id) => ipcRenderer.invoke('removeFurniture', id),
   move: (id, tile) => ipcRenderer.invoke('move', id, tile),
   submit: (text) => ipcRenderer.invoke('submit', text),
   copyDraft: (id, body) => ipcRenderer.invoke('copyDraft', id, body),

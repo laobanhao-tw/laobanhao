@@ -1,4 +1,4 @@
-# AI Office TW (working codename) : v0.1 spec
+# Huoban Office : v0.1 spec
 
 Clean-room build. Write every line fresh. Do NOT read, copy, or reference any other
 "AI office" product's source code, assets, names, or wording. Only this spec.
@@ -33,12 +33,13 @@ v0.1 never posts or sends anything itself: teammates draft, the owner copies and
 `src/main/engines.ts` : one small adapter per engine, all returning `Promise<string>`:
 - `demo`    : built in, no install, canned but role-aware replies in the UI language. Default
               for first run so a beginner sees the office work in 1 minute. Used by tests.
-- `claude`  : spawn `claude -p <prompt>` in the teammate's folder.
-- `chatgpt` : spawn `codex exec --skip-git-repo-check <prompt>` in the teammate's folder.
-- `antigravity` : spawn `agy -p <prompt>` (binary name and flag live in one config object;
+- `claude`  : spawn `claude -p --setting-sources project`.
+- `chatgpt` : spawn `codex exec --skip-git-repo-check --ignore-user-config -c project_doc_max_bytes=0 -`.
+- `antigravity` : spawn `agy -p` (binary name and flag live in one config object;
               mark the adapter `experimental`).
 - `deepseek`: HTTPS POST to https://api.deepseek.com/chat/completions (model `deepseek-chat`),
               API key from safeStorage.
+Run tools in an empty `<userData>/workdir` and send the request through standard input.
 Spawn with args array (never a shell string), timeout 5 min, kill on timeout, stderr captured.
 `detectEngines()` reports for each engine: installed? (binary on PATH / key saved).
 Engine picker shows 4 cards + demo, each with plain-words description, "already on this
@@ -53,7 +54,7 @@ engine is set at setup.
 
 ## Flow
 1. Setup wizard (first run): language (zh-TW / English, switchable later in Settings) ->
-   your name -> business name + kind (retail shop, online shop, restaurant, services, other) ->
+   your name -> business name + kind (retail shop, online shop, Shopee seller, restaurant or café, beauty salon, tutoring or cram school, clinic, freelancer or studio, services, other) ->
    meet your assistant (name it, pick look) -> pick starting team (suggested by business kind,
    checkboxes) -> pick AI (engine cards, demo preselected) -> done.
 2. Office screen: floor plan center, "Tell your assistant" box at bottom, Inbox ("需要你看") on
@@ -68,10 +69,11 @@ engine is set at setup.
 5. Tasks view: history with each step and who did it.
 
 ## Office floor (`src/renderer/office/`)
-- Grid of tiles. Size is computed from member count and grows automatically: start 6x4, add
-  rows/columns so free tiles >= members + 4. Pure function `floorSize(count)` with tests.
+- Grid of tiles. Size is computed from occupied tiles and grows automatically: start 6x4, add
+  rows/columns so free tiles >= occupied tiles + 4. Pure function `floorSize(count)` with tests.
 - Each member has a desk on a tile. Drag a desk to any free tile (pointer events, snaps, also
   movable with arrow keys when focused). Positions persist. New hires get the first free tile.
+- Arrange mode supports adding, moving and removing plants, sofas, bookshelves, water dispensers, whiteboards and rugs. Each saved item occupies one tile.
 - Edit mode toggle "Arrange office" so beginners do not move things by accident.
 
 ## Member look (`src/renderer/look/`)
@@ -102,10 +104,10 @@ Validator rejects a role file missing either language.
   generate another look, change shirt -> drag a desk and confirm it persisted after restart ->
   switch to English and confirm visible strings changed. Fail on any console error.
 - `npm run build` clean. Add electron-builder config for mac (dmg) and win (nsis), unsigned,
-  appId `tw.aioffice.app`; do not run packaging.
+  appId `tw.huoban.office`; do not run packaging.
 
 ## Deliverables
 Working app via `npm run dev`, README.md (zh-TW first, then English, beginner install steps,
-MIT), LICENSE (MIT, "AI Office TW contributors"), .gitignore, all tests green. Commit locally
+MIT), LICENSE (MIT, "Huoban Office contributors"), .gitignore, all tests green. Commit locally
 with clear messages; do not push. Finish by printing: commands run, test counts, anything
 unverified or stubbed.

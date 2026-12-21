@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode, useRef } from 'react'
 import {
   engines,
+  helpPages,
   shirts,
   type Availability,
   type Engine,
@@ -139,24 +140,31 @@ export function Engines({
 }) {
   const [available, set] = useState<Availability>()
   const [key, setKey] = useState('')
-  const refresh = () => void act(window.office.detect().then(set))
+  const [checked, mark] = useState<Engine>()
+  const refresh = () => void act(window.office.detect().then((result) => {
+    set(result)
+    mark(value)
+  }), 'checkError')
   useEffect(refresh, [])
   useEffect(() => ready(value === 'demo' || !!available?.[value]), [value, available, ready])
   return (
     <div className="engines">
       {engines.map((id) => (
         <div className="engine" key={id}>
-          <button aria-pressed={id === value} onClick={() => change(id)}>
+          <button aria-pressed={id === value} onClick={() => { change(id); mark(undefined) }}>
             <span>
               <b>{t(id)}</b>
-              {available?.[id] && <small>{t(id === 'deepseek' ? 'savedKey' : 'ready')}</small>}
+              {id !== 'demo' && available?.[id] && <small>{t(id === 'deepseek' ? 'savedKey' : 'ready')}</small>}
             </span>
             <span>{t(`about_${id}`)}</span>
           </button>
           {id !== 'demo' && value === id && (
             <div className="help">
-              {!available?.[id] && <p>{t(`help_${id}`)}</p>}
-              {id === 'deepseek' ? (
+              <ol>
+                {t(`help_${id}`).split('\n').map((step) => <li key={step}>{step}</li>)}
+                <li>{t('checkStep')}</li>
+              </ol>
+              {id === 'deepseek' && (
                 <div className="row">
                   <input
                     type="password"
@@ -178,8 +186,20 @@ export function Engines({
                     {t('saveKey')}
                   </button>
                 </div>
-              ) : (
-                !available?.[id] && <button onClick={refresh}>{t('check')}</button>
+              )}
+              <div className="row">
+                <button onClick={() => act(window.office.openHelp(helpPages[id]), 'openError')}>
+                  {t(`open_${id}`)}
+                </button>
+                <button onClick={refresh}>{t('check')}</button>
+              </div>
+              <div role="status">
+                {checked === id && available && (id === 'deepseek'
+                  ? t(available[id] ? 'savedKey' : 'missingKey')
+                  : available[id] ? t('ready') : t('missing'))}
+              </div>
+              {checked === id && !available?.[id] && id !== 'deepseek' && (
+                <p>{t('toolHelp', { tool: { claude: 'Claude Code', chatgpt: 'Codex', antigravity: 'Antigravity (agy)' }[id] })}</p>
               )}
             </div>
           )}

@@ -2,9 +2,9 @@ import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import type { spawn } from 'node:child_process'
 import { expect, it, vi } from 'vitest'
-import { deepseek, detectEngines, runEngine, toolSearch } from '../../src/main/engines'
+import { allowedHelpPage, deepseek, detectEngines, runEngine, toolSearch } from '../../src/main/engines'
 
-const call = { prompt: 'input $(foo) "a b"', cwd: 'member dir', demo: () => 'example', key: () => 'fixture' }
+const call = { prompt: 'input $(foo) "a b"', cwd: '/app data/workdir', demo: () => 'example', key: () => 'fixture' }
 function mockChild() {
   const child = Object.assign(new EventEmitter(), {
     stdin: new PassThrough(),
@@ -36,7 +36,7 @@ it('resolves Windows shims and quotes only the path and fixed arguments for cmd.
   const { child, start } = mockChild()
   const result = runEngine('chatgpt', call, start, search)
   expect(start).toHaveBeenCalledWith(
-    'cmd.exe', ['/d', '/s', '/c', '""' + shim + '" exec --skip-git-repo-check -"'],
+    'cmd.exe', ['/d', '/s', '/c', '""' + shim + '" exec --skip-git-repo-check --ignore-user-config -c project_doc_max_bytes=0 -"'],
     expect.objectContaining({ shell: false, windowsVerbatimArguments: true,
       env: expect.objectContaining({ PATH: 'C:\\Windows;C:\\My Data\\npm;C:\\Local\\Programs' }) }),
   )
@@ -67,10 +67,10 @@ it('runs the demo without spawning', async () => {
   expect(start).not.toHaveBeenCalled()
 })
 it.each([
-  ['claude', 'claude', ['-p']],
-  ['chatgpt', 'codex', ['exec', '--skip-git-repo-check', '-']],
+  ['claude', 'claude', ['-p', '--setting-sources', 'project']],
+  ['chatgpt', 'codex', ['exec', '--skip-git-repo-check', '--ignore-user-config', '-c', 'project_doc_max_bytes=0', '-']],
   ['antigravity', 'agy', ['-p']],
-] as const)('sends the %s prompt only on stdin', async (id, binary, args) => {
+] as const)('runs %s in the supplied workdir with fixed arguments and sends the prompt only on stdin', async (id, binary, args) => {
   const { child, start } = mockChild()
   const promise = runEngine(id, call, start, tools)
   expect(start).toHaveBeenCalledWith(
@@ -135,4 +135,13 @@ it.each([
   child.stderr.write(diagnostic)
   child.emit('close', code)
   await expect(result).rejects.toMatchObject({ kind })
+})
+
+it('allows only official setup pages', () => {
+  for (const url of ['https://claude.ai/download', 'https://openai.com/codex/', 'https://chatgpt.com/codex',
+    'https://platform.deepseek.com/api_keys', 'https://antigravity.google/download'])
+    expect(allowedHelpPage(url)).toBe(true)
+  for (const url of ['http://claude.ai/download', 'https://claude.ai.example.com/download',
+    'https://claude.ai@evil.example/download', 'file:///tmp/a', 'javascript:alert(1)', 'https://example.org'])
+    expect(allowedHelpPage(url)).toBe(false)
 })
