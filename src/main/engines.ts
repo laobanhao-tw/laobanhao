@@ -1,0 +1,140 @@
+import { spawn } from 'node:child_process'
+import { accessSync, constants, statSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { posix, win32 } from 'node:path'
+import type { Availability, Engine, Failure } from '../shared/model'
+
+const commands = {
+  claude: { binary: 'claude', args: ['-p'] },
+  chatgpt: { binary: 'codex', args: ['exec', '--skip-git-repo-check', '-'] },
+  antigravity: { binary: 'agy', args: ['-p'], experimental: true },
+}
+const timeout = 300_000 // ceiling: each provider has five minutes to respond.
+export class EngineError extends Error {
+  constructor(readonly kind: Failure['kind']) {
+    super(kind)
+  }
+}
+function executable(file: string) {
+  try {
+    accessSync(file, constants.X_OK)
+    return statSync(file).isFile()
+  } catch {
+    return false
+  }
+}
+
+export function toolSearch(platform = process.platform, env = process.env, canRun = executable) {
+  const windows = platform === 'win32'
+  const { delimiter, join, isAbsolute } = windows ? win32 : posix
+  const dirs = (env.PATH ?? env.Path ?? '').split(delimiter).filter(isAbsolute)
+  if (windows) {
+    if (env.APPDATA) dirs.push(join(env.APPDATA, 'npm'))
+    if (env.LOCALAPPDATA) dirs.push(join(env.LOCALAPPDATA, 'Programs'))
+  } else {
+    const home = env.HOME || homedir()
+    dirs.push('/opt/homebrew/bin', '/usr/local/bin', join(home, '.local/bin'),
+      join(home, '.npm-global/bin'), join(home, '.bun/bin'))
+  }
+  const paths = new Set(dirs.filter(isAbsolute))
+  function find(name: string) {
+    for (const dir of paths) {
+      for (const ext of windows ? ['.exe', '.cmd'] : ['']) {
+        const file = join(dir, name + ext)
+        if (canRun(file)) return file
+      }
+    }
+  }
+  return { windows, path: [...paths].join(delimiter), find }
+}
+
+export function detectEngines(saved: boolean, find = toolSearch().find): Availability {
+  return {
+    demo: true,
+    deepseek: saved,
+    claude: !!find(commands.claude.binary),
+    chatgpt: !!find(commands.chatgpt.binary),
+    antigravity: !!find(commands.antigravity.binary),
+  }
+}
+
+type Call = { prompt: string; cwd: string; demo: () => string; key: () => string }
+function command(
+  { binary, args }: (typeof commands)[keyof typeof commands],
+  { prompt, cwd }: Call,
+  start: typeof spawn,
+  tools: ReturnType<typeof toolSearch>,
+) {
+  const file = tools.find(binary)
+  if (!file) throw new EngineError('engineMissing')
+  const shim = tools.windows && file.endsWith('.cmd')
+  // /s strips the outer quotes, leaving the shim path quoted even when it contains spaces.
+  const argv = shim ? ['/d', '/s', '/c', '""' + file + '" ' + args.join(' ') + '"'] : args
+  return new Promise<string>((resolve, reject) => {
+    const child = start(shim ? 'cmd.exe' : file, argv, {
+      cwd,
+      env: { ...process.env, PATH: tools.path },
+      shell: false,
+      windowsHide: true,
+      windowsVerbatimArguments: shim,
+      stdio: 'pipe',
+    })
+    let out = '',
+      stderr = ''
+    const timer = setTimeout(() => {
+      reject(new EngineError('engineTimeout'))
+      child.kill('SIGKILL')
+    }, timeout)
+    child.stdout!.setEncoding('utf8').on('data', (data) => {
+      out += data
+    })
+    child.stderr!.setEncoding('utf8').on('data', (data) => {
+      stderr += data
+    })
+    child.once('error', (error: NodeJS.ErrnoException) => {
+      clearTimeout(timer)
+      reject(new EngineError(error.code === 'ENOENT' ? 'engineMissing' : 'engineProvider'))
+    })
+    child.once('close', (code) => {
+      clearTimeout(timer)
+      if (code !== 0) {
+        const login = /sign[ -]?in|log[ -]?in|not logged in|unauthorized|authentication required/i.test(stderr)
+        reject(new EngineError(login ? 'engineSignIn' : 'engineProvider'))
+      } else if (!out.trim()) reject(new EngineError('engineEmpty'))
+      else resolve(out.trim())
+    })
+    // A tool may exit before reading stdin. Its close event carries the failure reason.
+    child.stdin!.on('error', () => {}).end(prompt)
+  })
+}
+
+export async function deepseek({ prompt, key }: Call, request = fetch): Promise<string> {
+  const signal = AbortSignal.timeout(timeout)
+  try {
+    const res = await request('https://api.deepseek.com/chat/completions', {
+      method: 'POST',
+      redirect: 'error',
+      signal,
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key() },
+      body: JSON.stringify({ model: 'deepseek-chat', messages: [{ role: 'user', content: prompt }] }),
+    })
+    if (res.status === 401 || res.status === 403) throw new EngineError('engineKey')
+    if (!res.ok) throw new EngineError('engineProvider')
+    const body = await res.json()
+    const result = body?.choices?.[0]?.message?.content
+    if (typeof result !== 'string' || !result.trim()) throw new EngineError('engineEmpty')
+    return result.trim()
+  } catch (error) {
+    if (error instanceof EngineError) throw error
+    throw new EngineError(signal.aborted || (error instanceof Error && error.name === 'TimeoutError')
+      ? 'engineTimeout' : 'engineProvider')
+  }
+}
+export async function runEngine(id: Engine, call: Call, start = spawn, tools = toolSearch()): Promise<string> {
+  if (id === 'demo') {
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    return call.demo()
+  }
+  if (id === 'deepseek') return deepseek(call)
+  return command(commands[id], call, start, tools)
+}

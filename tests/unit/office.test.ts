@@ -1,0 +1,183 @@
+import { describe, expect, it } from 'vitest'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { firstFree, floorSize, free } from '../../src/renderer/office/grid'
+import { features, Person } from '../../src/renderer/look/Person'
+import { shirts, type Member, type Office, type Task } from '../../src/shared/model'
+import { role, roles, validateRole } from '../../src/shared/roles'
+import { EngineError } from '../../src/main/engines'
+import { demoPlan, getPlan, parsePlan, perform } from '../../src/main/tasks'
+import en from '../../resources/locales/en.json'
+import zh from '../../resources/locales/zh-TW.json'
+
+it('starts at 6 by 4 and grows without moving existing coordinates', () => {
+  expect(floorSize(0)).toEqual({ cols: 6, rows: 4 })
+  expect(floorSize(10)).toEqual(floorSize(0))
+  for (let count = 1; count < 300; count++) {
+    const { cols, rows } = floorSize(count)
+    expect(cols * rows - count).toBeGreaterThanOrEqual(count + 4)
+    expect(cols).toBeGreaterThanOrEqual(floorSize(count - 1).cols)
+    expect(rows).toBeGreaterThanOrEqual(floorSize(count - 1).rows)
+  }
+})
+it('uses the first empty desk and rejects occupied, fractional and outside tiles', () => {
+  const desks = [
+    { x: 0, y: 0 },
+    { x: 2, y: 0 },
+  ]
+  expect(firstFree(desks)).toEqual({ x: 1, y: 0 })
+  for (const tile of [...desks, { x: 1.5, y: 0 }, { x: 6, y: 0 }, { x: 1, y: -1 }, { x: 3, y: 4 }])
+    expect(free(tile, desks)).toBe(false)
+  for (let i = 0; i < 60; i++) {
+    const next = firstFree(desks)
+    expect(free(next, desks, desks.length + 1)).toBe(true)
+    desks.push(next)
+  }
+})
+it('renders deterministic people with varied hair and accessories', () => {
+  const look = { seed: 93, shirt: shirts[4] }
+  const draw = () => renderToStaticMarkup(createElement(Person, look))
+  expect(draw()).toBe(draw())
+  expect(draw()).toContain(look.shirt)
+  const people = Array.from({ length: 400 }, (_, i) => features(i))
+  expect(new Set(people.map((x) => x.cut)).size).toBeGreaterThanOrEqual(6)
+  expect(new Set(people.map((x) => x.accessory)).size).toBe(4)
+  expect(new Set(shirts).size).toBe(10)
+})
+it('keeps matching, nonempty translations and interpolation fields', () => {
+  expect(Object.keys(en).sort()).toEqual(Object.keys(zh).sort())
+  for (const key of Object.keys(en) as (keyof typeof en)[]) {
+    for (const text of [en[key], zh[key]]) {
+      expect(text.trim(), key).not.toBe('')
+      expect(text).not.toContain('\u2014')
+    }
+    expect(en[key].match(/{{\w+}}/g)?.sort()).toEqual(zh[key].match(/{{\w+}}/g)?.sort())
+  }
+})
+it('loads all required roles and rejects incomplete languages in nested items', () => {
+  expect(roles.map((r) => r.id).sort()).toEqual(
+    'assistant line facebook instagram messenger threads x wechat whatsapp discord shopee orders marketing books admin'
+      .split(' ')
+      .sort(),
+  )
+  for (const r of roles) {
+    expect(validateRole(r)).toBe(r)
+    for (const field of ['name', 'instructions', 'summary'])
+      expect(() => validateRole({ ...r, [field]: { en: 'English' } })).toThrow()
+    for (const field of ['does', 'wontDo'])
+      expect(() => validateRole({ ...r, [field]: [{ 'zh-TW': '文字', en: ' ' }] })).toThrow()
+  }
+})
+describe('delegation', () => {
+  const assignment = { to: 'a', instruction: 'reply' }
+  it('accepts only known members with a nonempty instruction', () => {
+    expect(parsePlan(JSON.stringify([assignment]), ['a'])).toEqual([assignment])
+    for (const value of [
+      '[]',
+      'null',
+      'bad',
+      JSON.stringify(assignment),
+      '[null]',
+      ...[{ to: 'b' }, { instruction: ' ' }, { extra: 1 }].map((m) =>
+        JSON.stringify([{ ...assignment, ...m }]),
+      ),
+    ])
+      expect(() => parsePlan(value, ['a'])).toThrow()
+  })
+  it('uses the second valid plan', async () => {
+    let count = 0
+    expect(
+      await getPlan(
+        async () => (++count === 1 ? 'bad' : JSON.stringify([assignment])),
+        ['a'],
+        'boss',
+        'request',
+      ),
+    ).toEqual([assignment])
+    expect(count).toBe(2)
+  })
+  it('stops after one retry and assigns the original job to the assistant', async () => {
+    let count = 0
+    expect(
+      await getPlan(
+        async () => {
+          count++
+          return '[]'
+        },
+        ['a'],
+        'boss',
+        'request',
+      ),
+    ).toEqual([{ to: 'boss', instruction: 'request' }])
+    expect(count).toBe(2)
+  })
+  const team: Member[] = ['assistant', 'line', 'books'].map((id, x) => ({
+    id,
+    name: id,
+    roleId: id,
+    isAssistant: !x,
+    engine: 'demo',
+    desk: { x, y: 0 },
+    look: { seed: x, shirt: shirts[x] },
+  }))
+  it.each([
+    [1, 'engineMissing', 0],
+    [2, 'engineTimeout', 1],
+    [4, 'engineEmpty', 2],
+  ] as const)('preserves the failure at call %i and keeps successful drafts', async (at, kind, count) => {
+    const task: Task = { id: 't', text: 'hello', createdAt: '', steps: [], summary: '', status: 'working' }
+    const office: Office = {
+      members: team.map((m) => ({ ...m, engine: 'claude' })),
+      tasks: [task],
+      drafts: [],
+      profile: { ownerName: 'A', businessName: 'B', businessKind: 'other', language: 'en', defaultEngine: 'claude' },
+    }
+    let calls = 0
+    await perform(office, task, async (_member, _prompt, demo) => {
+      if (++calls === at) throw new EngineError(kind)
+      return demo()
+    }, () => {})
+    expect(task.status).toBe('problem')
+    expect(at === 2 ? task.steps[0].failure : task.failure).toEqual({ engine: 'claude', kind })
+    expect(office.drafts).toHaveLength(count)
+  })
+  it('routes channel work to the requested teammate', () => {
+    expect(JSON.parse(demoPlan(team, 'LINE 回覆'))).toEqual([{ to: 'line', instruction: 'LINE 回覆' }])
+  })
+  it.each(['zh-TW', 'en'] as const)(
+    'uses role and business context and collects drafts and summary in %s',
+    async (language) => {
+      const task: Task = { id: 't', text: 'hello', createdAt: '', steps: [], summary: '', status: 'working' }
+      const office: Office = {
+        members: team,
+        tasks: [task],
+        drafts: [],
+        profile: {
+          ownerName: 'Mei',
+          businessName: 'Bloom',
+          businessKind: 'retail',
+          language,
+          defaultEngine: 'demo',
+        },
+      }
+      const calls: string[] = []
+      await perform(
+        office,
+        task,
+        async (m, prompt, demo) => {
+          calls.push(m.id)
+          expect(prompt).toContain(role(m.id).instructions[language])
+          expect(prompt).toContain('Bloom')
+          return demo()
+        },
+        () => {},
+      )
+      expect(calls).toEqual(['assistant', 'line', 'books', 'assistant'])
+      expect(task.status).toBe('done')
+      expect(task.summary).toContain('2')
+      expect(office.drafts).toHaveLength(2)
+      expect(office.drafts[1].channel).toBe('LINE Official Account')
+      expect(office.drafts[1].body).toContain(language === 'en' ? 'Thanks' : '謝謝')
+    },
+  )
+})

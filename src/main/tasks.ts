@@ -1,0 +1,137 @@
+import { randomUUID } from 'node:crypto'
+import { translate, type Key } from '../shared/i18n'
+import { role } from '../shared/roles'
+import { EngineError } from './engines'
+import type { Failure, Member, Office, Task } from '../shared/model'
+
+type Assignment = { to: string; instruction: string }
+export function parsePlan(raw: string, ids: string[]): Assignment[] {
+  const list = JSON.parse(raw)
+  if (
+    !Array.isArray(list) ||
+    !list.length ||
+    !list.every(
+      (a) =>
+        a &&
+        Object.keys(a).length === 2 &&
+        ids.includes(a.to) &&
+        typeof a.instruction === 'string' &&
+        a.instruction.trim(),
+    )
+  )
+    throw Error('Invalid plan')
+  return list
+}
+export async function getPlan(ask: () => Promise<string>, ids: string[], assistant: string, text: string) {
+  for (let i = 0; i < 2; i++) {
+    const raw = await ask()
+    try {
+      return parsePlan(raw, ids)
+    } catch {
+      /* ceiling: one retry before working alone. */
+    }
+  }
+  return [{ to: assistant, instruction: text }]
+}
+
+const keywords: Record<string, RegExp> = {
+  marketing: /行銷|促銷|文案|活動|promotion|campaign|marketing/i,
+  books: /帳|收支|費用|bookkeeping|expense/i,
+  admin: /會議|待辦|meeting|to-do/i,
+  orders: /訂單|出貨|order|shipping/i,
+  shopee: /蝦皮|shopee/i,
+  wechat: /微信|wechat/i,
+  facebook: /臉書|facebook/i,
+  instagram: /instagram|\big\b/i,
+  x: /\bx\b/i,
+}
+export function demoPlan(team: Member[], text: string) {
+  const peers = team.filter((m) => !m.isAssistant)
+  const matches = peers.filter((m) => keywords[m.roleId]?.test(text) ?? text.toLowerCase().includes(m.roleId))
+  // ceiling: keep the introductory example to two drafts unless specific roles were requested.
+  const selected = matches.length ? matches : peers.length ? peers.slice(0, 2) : team
+  return JSON.stringify(selected.map((m) => ({ to: m.id, instruction: text })))
+}
+type Ask = (member: Member, prompt: string, demo: () => string) => Promise<string>
+
+function failure(member: Member, error: unknown): Failure {
+  return { engine: member.engine, kind: error instanceof EngineError ? error.kind : 'engineProvider' }
+}
+
+export async function perform(office: Office, task: Task, ask: Ask, save: () => void) {
+  const p = office.profile!
+  const lang = p.language
+  const team = [...office.members]
+  const boss = team.find((m) => m.isAssistant)!
+  const t = (key: Key, vars = {}) => translate(lang, key, vars)
+  const context = (m: Member) =>
+    [
+      role(m.roleId).instructions[lang],
+      'Only return text. Do not use tools, post or send anything. Avoid em dashes and do not open with the owner’s name followed by a comma.',
+      'Answer in ' + lang,
+      JSON.stringify({ owner: p.ownerName, business: p.businessName, kind: p.businessKind }),
+    ].join('\n')
+  const plan = await getPlan(
+    () =>
+      ask(
+        boss,
+        [
+          context(boss),
+          'Return only a non-empty JSON array of {"to":"member id","instruction":"specific work"}.',
+          JSON.stringify(team.map((m) => ({ id: m.id, role: role(m.roleId).summary[lang] }))),
+          task.text,
+        ].join('\n'),
+        () => demoPlan(team, task.text),
+      ),
+    team.map((m) => m.id),
+    boss.id,
+    task.text,
+  ).catch((error) => {
+    task.failure = failure(boss, error)
+  })
+  if (!plan) {
+    task.status = 'problem'
+    return save()
+  }
+  task.steps = plan.map((a) => ({ memberId: a.to, instruction: a.instruction, status: 'idle', result: '' }))
+  for (const step of task.steps) {
+    const member = team.find((m) => m.id === step.memberId)!
+    const job = role(member.roleId)
+    step.status = 'working'
+    save()
+    try {
+      step.result = await ask(member, context(member) + '\n' + step.instruction, () => {
+        const key = job.department === 'social' ? 'sampleSocial' : (('sample_' + job.id) as Key)
+        return t(key, { business: p.businessName, subject: step.instruction, channel: job.channel ?? '' })
+      })
+      step.status = 'done'
+      office.drafts.unshift({
+        id: randomUUID(),
+        taskId: task.id,
+        memberId: member.id,
+        title: job.name[lang],
+        body: step.result,
+        status: 'new',
+        channel: job.channel,
+      })
+    } catch (error) {
+      step.failure = failure(member, error)
+      step.status = 'problem'
+    }
+    save()
+  }
+  const failed = task.steps.some((s) => s.status === 'problem')
+  if (!failed) {
+    try {
+      task.summary = await ask(
+        boss,
+        context(boss) + '\nSummarize in one sentence:\n' + JSON.stringify(task.steps),
+        () => t('sampleSummary', { total: task.steps.length }),
+      )
+    } catch (error) {
+      task.failure = failure(boss, error)
+    }
+  }
+  task.status = failed || !task.summary ? 'problem' : 'done'
+  save()
+}

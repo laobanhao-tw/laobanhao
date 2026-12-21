@@ -1,0 +1,10 @@
+node_modules/
+.cache/
+out/
+dist/
+release/
+test-results/
+playwright-report/
+*.log
+.DS_Store
+.env*

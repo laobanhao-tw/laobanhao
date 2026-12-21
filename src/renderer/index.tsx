@@ -1,0 +1,334 @@
+import { useEffect, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import { shirts, type Office, type Failure, type Draft, type Hire, type Member, type Profile } from '../shared/model'
+import { Setup } from './Setup'
+import { Floor } from './office/Floor'
+import { Person } from './look/Person'
+import { Engines, Errors, Identity, Languages, Logo, Modal } from './Controls'
+import { act, report, t, update, useOffice } from './state'
+
+type Close = { close: () => void }
+function Editor({ member, profile, close }: { member?: Member; profile: Profile } & Close) {
+  const [data, set] = useState<Hire>(
+    member ?? {
+      name: '',
+      roleId: 'marketing',
+      engine: profile.defaultEngine,
+      look: { seed: Math.floor(Math.random() * 1e8), shirt: shirts[1] },
+    },
+  )
+  const [available, ready] = useState(false)
+  return (
+    <Modal title={t(member ? 'edit' : 'hire')} close={close}>
+      <Identity value={data} change={set} />
+      <h3>{t('engine')}</h3>
+      <Engines value={data.engine} change={(engine) => set({ ...data, engine })} ready={ready} />
+      <footer>
+        <button onClick={close}>{t('cancel')}</button>
+        <button
+          className="primary"
+          disabled={!data.name.trim() || !available}
+          onClick={async () => {
+            if (await act(window.office.member(data, member?.id))) close()
+          }}
+        >
+          {t(member ? 'save' : 'hire')}
+        </button>
+      </footer>
+    </Modal>
+  )
+}
+function Settings({ profile, close }: { profile: Profile } & Close) {
+  const [engine, change] = useState(profile.defaultEngine)
+  const [lang, language] = useState(profile.language)
+  const [available, ready] = useState(false)
+  return (
+    <Modal title={t('settings')} close={close}>
+      <h3>{t('language')}</h3>
+      <Languages value={lang} change={language} />
+      <h3>{t('defaultEngine')}</h3>
+      <Engines value={engine} change={change} ready={ready} />
+      <footer>
+        <button onClick={close}>{t('cancel')}</button>
+        <button
+          className="primary"
+          disabled={!available}
+          onClick={async () => {
+            if (await act(window.office.settings(lang, engine))) close()
+          }}
+        >
+          {t('save')}
+        </button>
+      </footer>
+    </Modal>
+  )
+}
+function failureMessage(failure?: Failure) {
+  return failure ? t(failure.kind, { engine: t(failure.engine) }) : t('taskError')
+}
+function History({ data, close }: { data: Office } & Close) {
+  return (
+    <Modal title={t('tasks')} close={close} wide>
+      {!data.tasks.length && <p>{t('noTasks')}</p>}
+      {data.tasks.map((task) => (
+        <article className="history" key={task.id}>
+          <div className="row">
+            <time>{new Date(task.createdAt).toLocaleString(data.profile!.language)}</time>
+            <small>{t(task.status)}</small>
+          </div>
+          <h3>{task.text}</h3>
+          {task.steps.map((step, i) => (
+            <section key={i}>
+              <strong>{data.members.find((m) => m.id === step.memberId)?.name}</strong> · {t(step.status)}
+              <p>{step.instruction}</p>
+              {step.failure && <p role="alert">{failureMessage(step.failure)}</p>}
+              <div className="body">{step.result}</div>
+            </section>
+          ))}
+          {task.summary && (
+            <p>
+              <strong>{t('summary')}</strong> {task.summary}
+            </p>
+          )}
+          {task.status === 'problem' && !task.steps.some((s) => s.failure) && (
+            <p role="alert">{failureMessage(task.failure)}</p>
+          )}
+        </article>
+      ))}
+    </Modal>
+  )
+}
+function DraftActions({ draft, body, close }: { draft: Draft; body: string; close?: () => void }) {
+  const [copied, set] = useState(false)
+  useEffect(() => set(false), [body])
+  async function save(status: Draft['status']) {
+    if (await act(window.office.draft(draft.id, body, status))) close?.()
+  }
+  return (
+    <div className="actions">
+      {draft.status === 'new' && (
+        <button className="plain" onClick={() => save('dismissed')} disabled={!body.trim()}>
+          {t('dismiss')}
+        </button>
+      )}
+      <button
+        disabled={!body.trim()}
+        onClick={async () => set(await act(window.office.copyDraft(draft.id, body), 'copyError'))}
+      >
+        {t(copied ? 'copied' : 'copy')}
+      </button>
+      {close && (
+        <button disabled={!body.trim()} onClick={() => save(draft.status)}>
+          {t('save')}
+        </button>
+      )}
+      {draft.status === 'new' && (
+        <button className="primary" disabled={!body.trim()} onClick={() => save('approved')}>
+          {t('approve')}
+        </button>
+      )}
+    </div>
+  )
+}
+function DraftCard({ draft, member }: { draft: Draft; member: Member }) {
+  const [open, show] = useState(false)
+  const [body, edit] = useState(draft.body)
+  const title = draft.channel ?? draft.title
+  const help = draft.channel && <p className="hint">{t('paste', { channel: draft.channel })}</p>
+  return (
+    <article className="card">
+      <div className="row">
+        <Person {...member.look} />
+        <div>
+          <strong>{title}</strong>
+          {title !== member.name && <small>{member.name}</small>}
+        </div>
+      </div>
+      <p className="snippet">{draft.body}</p>
+      <button
+        className="link"
+        onClick={() => {
+          edit(draft.body)
+          show(true)
+        }}
+      >
+        {t('review')}
+      </button>
+      {help}
+      <DraftActions draft={draft} body={draft.body} />
+      {open && (
+        <Modal title={title} close={() => show(false)} wide>
+          <label>
+            {t('draft')}
+            <textarea aria-label={t('draft')} rows={12} value={body} onChange={(e) => edit(e.target.value)} />
+          </label>
+          {help}
+          <DraftActions draft={draft} body={body} close={() => show(false)} />
+        </Modal>
+      )}
+    </article>
+  )
+}
+function Inbox({ data }: { data: Office }) {
+  const [tab, select] = useState<Draft['status']>('new')
+  const latest = data.tasks[0]
+  const failures = latest?.failure ? [latest.failure] : latest?.steps.flatMap((s) => s.failure ?? []) ?? []
+  const visible = data.drafts.filter((d) => d.status === tab)
+  return (
+    <aside>
+      <div className="row">
+        <h2>{t('inbox')}</h2>
+        <b className="count">{data.drafts.filter((d) => d.status === 'new').length}</b>
+      </div>
+      <div className="tabs">
+        {(['new', 'approved', 'dismissed'] as const).map((key) => (
+          <button key={key} aria-pressed={tab === key} onClick={() => select(key)}>
+            {t(key)}
+          </button>
+        ))}
+      </div>
+      <div className="cards">
+        {failures.map((failure, i) => (
+          <p key={i} role="alert">{failureMessage(failure)}</p>
+        ))}
+        {visible.map((d) => (
+          <DraftCard key={d.id} member={data.members.find((m) => m.id === d.memberId)!} draft={d} />
+        ))}
+        {!visible.length && !failures.length && (
+          <div className="empty">
+            <svg aria-hidden="true" width="104" height="86" viewBox="0 0 104 86">
+              <ellipse cx="52" cy="76" rx="45" ry="6" fill="#eee7d8" />
+              <path d="M10 51L23 24H81L94 51V73H10Z" fill="#a4c9bb" stroke="#386e65" strokeWidth="2" />
+              <g transform="rotate(-8 50 36)">
+                <rect
+                  x="28"
+                  y="9"
+                  width="49"
+                  height="53"
+                  rx="5"
+                  fill="#fff8e6"
+                  stroke="#af895d"
+                  strokeWidth="2"
+                />
+                <path
+                  d="M36 22H68M36 31H61M36 40H54"
+                  stroke="#c9a374"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                />
+              </g>
+              <path
+                d="M10 48H36Q38 61 52 61T68 48H94V69Q94 75 88 75H16Q10 75 10 69Z"
+                fill="#70ae9d"
+                stroke="#386e65"
+                strokeWidth="2"
+              />
+              <path d="M81 6L85 14L92 17L85 20L81 28L78 20L70 17L78 14Z" fill="#db6838" />
+            </svg>
+            <h3>{t('empty')}</h3>
+            {tab === 'new' && <p>{t('emptyHelp')}</p>}
+          </div>
+        )}
+      </div>
+    </aside>
+  )
+}
+function Desktop({ data }: { data: Office }) {
+  const profile = data.profile!
+  const [panel, set] = useState<'hire' | 'tasks' | 'settings' | Member>()
+  const [text, write] = useState('')
+  const task = data.tasks[0]
+  const busy = task?.status === 'working'
+  const assistant = data.members.find((m) => m.isAssistant)!
+  const close = () => set(undefined)
+  return (
+    <>
+      <header>
+        <Logo />
+        <strong className="business">{profile.businessName}</strong>
+        <nav>
+          <button className="primary" onClick={() => set('hire')}>
+            <span aria-hidden="true">＋</span>
+            {t('hire')}
+          </button>
+          <button onClick={() => set('tasks')}>{t('tasks')}</button>
+          <button onClick={() => set('settings')}>{t('settings')}</button>
+          <Languages
+            value={profile.language}
+            change={(l) => act(window.office.settings(l, profile.defaultEngine))}
+          />
+        </nav>
+      </header>
+      <main className="workspace">
+        <div className="left">
+          <Floor members={data.members} task={task} edit={set} />
+          <section className="composer">
+            <div className="row">
+              <Person {...assistant.look} />
+              <h3>{t('ask')}</h3>
+              <small>
+                {assistant.name} · {t(assistant.engine)}
+              </small>
+            </div>
+            <div aria-live="polite">
+              {task && (
+                <p className="summary">
+                  {busy ? t('progress') : task.status === 'problem'
+                    ? failureMessage(task.failure ?? task.steps.find((s) => s.failure)?.failure)
+                    : task.summary}
+                </p>
+              )}
+            </div>
+            <div className="row">
+              <textarea
+                rows={2}
+                aria-label={t('ask')}
+                placeholder={t('placeholder')}
+                value={text}
+                onChange={(e) => write(e.target.value)}
+              />
+              <button
+                className="primary"
+                disabled={!text.trim() || busy}
+                onClick={async () => {
+                  if (await act(window.office.submit(text), 'taskError')) write('')
+                }}
+              >
+                {t('send')}
+                <span aria-hidden="true">↗</span>
+              </button>
+            </div>
+          </section>
+        </div>
+        <Inbox data={data} />
+      </main>
+      {panel === 'settings' && <Settings profile={profile} close={close} />}
+      {panel === 'tasks' && <History data={data} close={close} />}
+      {(panel === 'hire' || typeof panel === 'object') && (
+        <Editor profile={profile} close={close} member={panel === 'hire' ? undefined : panel} />
+      )}
+    </>
+  )
+}
+function App() {
+  const { data, lang } = useOffice()
+  useEffect(() => {
+    document.documentElement.lang = lang
+    document.title = t('brand')
+  }, [lang])
+  useEffect(() => {
+    const stop = window.office.onChange(update)
+    window.office
+      .read()
+      .then(update)
+      .catch(() => report('loadError'))
+    return stop
+  }, [])
+  return (
+    <>
+      {data && (data.profile ? <Desktop data={data} /> : <Setup />)}
+      <Errors />
+    </>
+  )
+}
+createRoot(document.getElementById('root')!).render(<App />)
