@@ -4,6 +4,7 @@ export const engines = ['builtin', 'demo', 'claude', 'chatgpt', 'antigravity', '
 export const kinds = ['retail', 'online', 'shopee', 'restaurant', 'beauty', 'tutoring', 'clinic', 'studio', 'services', 'other'] as const
 export const furnishings = ['plant', 'sofa', 'bookshelf', 'dispenser', 'whiteboard', 'rug'] as const
 export const helpPages = {
+  updates: 'https://github.com/huoban-office/huoban-office/releases/latest',
   claude: 'https://claude.ai/download',
   chatgpt: 'https://openai.com/codex/',
   antigravity: 'https://antigravity.google/download',
@@ -70,12 +71,20 @@ export type Draft = {
   status: 'new' | 'approved' | 'dismissed'
 }
 export type Office = { profile: Profile | null; members: Member[]; furniture: Decoration[]; tasks: Task[]; drafts: Draft[] }
-export type OfficeView = Office & { cloud?: CloudView }
+export type UpdateState = {
+  status: 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'ready' | 'manual' | 'error'
+  version?: string
+  notes?: string[]
+  percent?: number
+}
+export type OfficeView = Office & { cloud?: CloudView; currentVersion?: string; update?: UpdateState }
 export type API = {
   account(): Promise<Account | Failure['kind']>
   redeem(code: string): Promise<Account | Failure['kind']>
   hireTeam(packId: string): Promise<void>
   read(): Promise<OfficeView>
+  checkUpdate(): Promise<void>
+  installUpdate(): Promise<void>
   detect(): Promise<Availability>
   openHelp(url: string): Promise<void>
   saveKey(key: string): Promise<void>

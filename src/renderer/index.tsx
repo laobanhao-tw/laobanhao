@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { createRoot } from 'react-dom/client'
-import { shirts, type Office, type Failure, type Draft, type Hire, type Member, type Profile } from '../shared/model'
+import { helpPages, shirts, type Office, type Failure, type Draft, type Hire, type Member, type Profile } from '../shared/model'
 import { Jobs, Points, Problem } from './Cloud'
 import { Setup } from './Setup'
 import { Floor } from './office/Floor'
@@ -49,6 +49,54 @@ function Editor({ member, profile, close }: { member?: Member; profile: Profile 
     </Modal>
   )
 }
+function SoftwareUpdate({ dismiss }: { dismiss?: () => void }) {
+  const { currentVersion, update } = useOffice(s => s.data!)
+  if (!update) return null
+  const { status, notes, version = '', percent = 0 } = update
+  const manual = status === 'manual'
+  const ready = status === 'ready'
+  const title = dismiss ? t('updateTitle', { version }) : t('softwareUpdate')
+  return (
+    <section className={dismiss ? 'update-toast' : 'update-settings'} aria-label={title}>
+      {dismiss ? (
+        <>
+          <div className="row">
+            <h3>{title}</h3>
+            <button className="plain x" aria-label={t('close')} onClick={dismiss}>×</button>
+          </div>
+          {!!notes?.length && <ul>{notes.map((note, i) => <li key={i}>{note}</li>)}</ul>}
+        </>
+      ) : (
+        <>
+          <h3>{title}</h3>
+          <div className="row">
+            <span>{t('currentVersion', { version: currentVersion! })}</span>
+            <button disabled={['checking', 'downloading', 'ready'].includes(status)}
+              onClick={() => act(window.office.checkUpdate(), 'update_error')}>{t('checkUpdate')}</button>
+          </div>
+          <p role="status">{t(`update_${status}`, { version, percent })}</p>
+        </>
+      )}
+      {manual && (
+        <>
+          <ol>{t('updateSteps').split('\n').map(step => <li key={step}>{step}</li>)}</ol>
+          <p>{t('updateKeep')}</p>
+          <button className="primary" onClick={() => act(window.office.openHelp(helpPages.updates), 'openError')}>
+            {t('updateDownload')}
+          </button>
+        </>
+      )}
+      {ready && (
+        <div className="actions">
+          {dismiss && <button onClick={dismiss}>{t('updateLater')}</button>}
+          <button className="primary" onClick={() => act(window.office.installUpdate(), 'update_error')}>
+            {t('updateNow')}
+          </button>
+        </div>
+      )}
+    </section>
+  )
+}
 function Settings({ profile, close }: { profile: Profile } & Close) {
   const cloud = useOffice(s => s.data?.cloud)
   const [points, prefer] = useState(!!profile.usePoints)
@@ -62,6 +110,7 @@ function Settings({ profile, close }: { profile: Profile } & Close) {
       <Languages value={lang} change={language} />
       <h3>{t('defaultEngine')}</h3>
       <Engines value={engine} change={change} ready={ready} settings />
+      <SoftwareUpdate />
       <footer>
         <button onClick={close}>{t('cancel')}</button>
         <button
@@ -268,6 +317,8 @@ function Inbox({ data }: { data: Office }) {
 function Desktop({ data }: { data: Office }) {
   const profile = data.profile!
   const [panel, set] = useState<'hire' | 'tasks' | 'settings' | Member>()
+  const software = useOffice(s => s.data?.update)
+  const [dismissed, dismiss] = useState<string>()
   const [text, write] = useState('')
   const box = useRef<HTMLTextAreaElement>(null)
   const cloud = useOffice(s => s.data?.cloud)
@@ -339,6 +390,10 @@ function Desktop({ data }: { data: Office }) {
         </div>
         <Inbox data={data} />
       </main>
+      <div aria-live="polite">
+        {software && (software.status === 'ready' || software.status === 'manual') && dismissed !== software.version &&
+          <SoftwareUpdate dismiss={() => dismiss(software.version)} />}
+      </div>
       {panel === 'settings' && <Settings profile={profile} close={close} />}
       {panel === 'tasks' && <History data={data} close={close} />}
       {(panel === 'hire' || typeof panel === 'object') && (

@@ -26,10 +26,15 @@ jobs:
         include:
           - runner: macos-latest
             platform: mac
-            installer: dist/*.dmg
+            files: |
+              dist/*.dmg
+              dist/*.zip
+              dist/latest-mac.yml
           - runner: windows-latest
             platform: win
-            installer: dist/*.exe
+            files: |
+              dist/*.exe
+              dist/latest.yml
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
@@ -38,11 +43,26 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run dist:${{ matrix.platform }}
+      - if: matrix.platform == 'mac'
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [[ -z "$CSC_LINK" ]]; then
+            unset CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
+          fi
+          npm run dist:mac
+      - if: matrix.platform == 'win'
+        run: npm run dist:win
       - uses: actions/upload-artifact@v7
         with:
           name: installer-${{ matrix.platform }}
-          path: ${{ matrix.installer }}
+          path: |
+            ${{ matrix.files }}
+            dist/*.blockmap
           if-no-files-found: error
 
   release:
@@ -61,5 +81,13 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release view "$TAG" || gh release create "$TAG" --verify-tag --generate-notes
-          gh release upload "$TAG" installers/*.dmg installers/*.exe --clobber
+          cd installers
+          for file in latest.yml latest-mac.yml *.dmg *.zip *.exe; do
+            test -s "$file"
+            if [[ "$file" != *.yml ]]; then test -s "$file.blockmap"; fi
+          done
+          if gh release view "$TAG"; then
+            gh release upload "$TAG" * --clobber
+          else
+            gh release create "$TAG" --verify-tag --generate-notes *
+          fi

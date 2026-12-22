@@ -1,4 +1,6 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, session, shell } from 'electron'
+import { autoUpdater } from 'electron-updater'
+import { updates } from './updater'
 import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -23,6 +25,7 @@ const store = cloud && packStore(root, cloud.hasAccount())
 let syncFailed = false
 let office: Office = { profile: null, members: [], furniture: [], tasks: [], drafts: [] }
 let win: BrowserWindow
+let software: ReturnType<typeof updates>
 
 function requireValid(condition: unknown): asserts condition {
   if (!condition) throw Error('Invalid input')
@@ -32,6 +35,9 @@ function clean(s: string) {
   return s.trim()
 }
 function view(): OfficeView {
+  return { ...officeView(), currentVersion: app.getVersion(), update: software.read(office.profile?.language ?? 'zh-TW') }
+}
+function officeView(): OfficeView {
   if (!store) {
     // Keep the saved choices intact if this copy of the app has cloud features off.
     const profile = office.profile
@@ -103,6 +109,8 @@ const actions: Omit<API, 'onChange'> = {
   async read() {
     return view()
   },
+  checkUpdate: () => software.check(true),
+  installUpdate: () => software.install(),
   account: () => refresh(),
   async redeem(code) {
     await checking
@@ -297,13 +305,25 @@ app
       },
     })
     win.setMenu(null)
+    const manual = app.isPackaged && process.platform === 'darwin' &&
+      JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')).signedMac !== true
+    software = updates(app.isPackaged ? autoUpdater : undefined, manual, notify,
+      () => office.tasks.some(task => task.status === 'working'), async () => {
+        const lang = office.profile?.language ?? 'zh-TW'
+        const { response } = await dialog.showMessageBox(win, {
+          message: translate(lang, 'updateWorking'),
+          buttons: [translate(lang, 'updateLater'), translate(lang, 'updateNow')],
+          defaultId: 0, cancelId: 0,
+        })
+        return response === 1
+      })
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     win.webContents.on('will-navigate', (event) => event.preventDefault())
     session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
     for (const [name, fn] of Object.entries(actions)) {
       ipcMain.handle(name, async (event, ...args) => {
         requireValid(event.senderFrame === win.webContents.mainFrame)
-        const mutates = !['read', 'account', 'redeem', 'detect', 'openHelp', 'saveKey', 'submit', 'copyDraft'].includes(name)
+        const mutates = !['read', 'checkUpdate', 'installUpdate', 'account', 'redeem', 'detect', 'openHelp', 'saveKey', 'submit', 'copyDraft'].includes(name)
         const previous = mutates
           ? structuredClone({ profile: office.profile, members: office.members, furniture: office.furniture, drafts: office.drafts })
           : null

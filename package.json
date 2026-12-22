@@ -1,6 +1,6 @@
 {
   "name": "huoban-office",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "A desktop office for drafting small-business work",
   "author": "Huoban Office contributors",
@@ -9,14 +9,15 @@
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
-    "dist:mac": "npm run build && electron-builder --mac dmg --publish never",
+    "dist:mac": "npm run build && electron-builder --mac --publish never",
     "dist:win": "npm run build && electron-builder --win nsis --publish never",
     "typecheck": "tsc --noEmit",
     "test": "vitest run tests/unit",
-    "screenshots": "npm run build && playwright test office.spec.ts cloud.spec.ts --trace off",
+    "screenshots": "npm run build && playwright test office.spec.ts cloud.spec.ts update.spec.ts --trace off",
     "e2e": "npm run build && playwright test --trace off"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "i18next": "^25.3.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
@@ -33,20 +34,5 @@
     "typescript": "~5.9.2",
     "vite": "^6.3.5",
     "vitest": "^3.2.4"
-  },
-  "build": {
-    "appId": "tw.huoban.office",
-    "productName": "Huoban Office",
-    "files": [
-      "out/**/*"
-    ],
-    "mac": {
-      "target": "dmg",
-      "identity": null
-    },
-    "win": {
-      "target": "nsis",
-      "signAndEditExecutable": false
-    }
   }
 }

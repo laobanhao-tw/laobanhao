@@ -1005,3 +1005,27 @@ dialog .x {
   .jobs { max-height: 52px; scrollbar-width: thin }
   .left:has(.jobs) .summary { max-height: 50px }
 }
+
+.update-toast {
+  position: fixed;
+  right: 14px;
+  bottom: 18px;
+  width: clamp(310px, 29vw - 28px, 380px);
+  max-height: 75vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  background: var(--paper);
+  box-shadow: 0 6px 30px #14302f33;
+  border-radius: 17px;
+  padding: 10px 16px 18px;
+}
+.update-toast .row, .update-settings .row { justify-content: space-between }
+.update-toast h3 { font-size: 19px }
+.update-toast .x { font-size: 23px; padding: 0 10px }
+.update-toast ul, .update-toast ol, .update-settings ol { margin: 6px 0 10px; padding-inline-start: 22px }
+.update-toast .actions, .update-settings .actions, .update-toast > button, .update-settings > button { margin-top: 14px }
+.update-toast .actions { gap: 8px }
+.update-toast .actions button { padding-inline: 9px }
+.update-toast .primary { flex: 1 }
+.update-toast > button { width: 100% }
+.update-settings p { margin-top: 6px }

@@ -147,7 +147,7 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
     await expect(page!.locator('.help li')).toHaveCount(4)
     await expect(button('登入 DeepSeek')).toBeVisible()
     await button('再檢查一次').click()
-    await expect(page!.getByRole('status')).toHaveText('還沒儲存密鑰')
+    await expect(page!.getByRole('status').filter({ hasText: '還沒儲存密鑰' })).toBeVisible()
     await snap('help')
     await button('取消').click()
     await page!.getByLabel('交代工作給助理').fill('請幫我整理週末新品上市的工作')
@@ -241,7 +241,7 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
       { mode: 0o700 })
     await app!.evaluate((_, path) => { process.env.PATH = path }, dir)
     await button('再檢查一次').click()
-    await expect(page!.getByRole('status')).toHaveText('已在這台電腦找到工具')
+    await expect(page!.getByRole('status').filter({ hasText: '已在這台電腦找到工具' })).toBeVisible()
     await button('取消').click()
     await page!.evaluate(async () => {
       const mira = (await window.office.read()).members.find((m) => m.name === 'Mira')!
