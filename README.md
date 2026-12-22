@@ -2,7 +2,7 @@
 
 你當老闆，AI 夥伴幫你做事。
 
-[官方網站](https://laobanhao.pages.dev) · [下載最新版](https://github.com/laobanhao/laobanhao/releases/latest)
+[官方網站](https://laobanhao.pages.dev) · [下載最新版](https://github.com/laobanhao-tw/laobanhao/releases/latest)
 
 ## 這是什麼
 
@@ -34,7 +34,7 @@
 
 ## 下載與安裝
 
-開啟 [GitHub 版本下載](https://github.com/laobanhao/laobanhao/releases/latest)，展開 **Assets（下載檔案）**。如果還沒有看到安裝檔，請等新版上架。
+開啟 [GitHub 版本下載](https://github.com/laobanhao-tw/laobanhao/releases/latest)，展開 **Assets（下載檔案）**。如果還沒有看到安裝檔，請等新版上架。
 
 這個版本尚未取得系統認證，第一次開啟時可能會看到提醒。請先確認檔案是從這個專案下載的，來源不明就不要開啟。
 
@@ -119,7 +119,7 @@ You are the boss. Your AI teammates do the work.
 
 Laobanhao is a desktop app for personal and small business tasks. The free office includes an assistant and up to three teammates. Tell your assistant what you need, then review drafts in the Inbox. Approval only changes a draft’s status. You choose what to copy and send.
 
-[Official site](https://laobanhao.pages.dev) · [Download the latest version](https://github.com/laobanhao/laobanhao/releases/latest)
+[Official site](https://laobanhao.pages.dev) · [Download the latest version](https://github.com/laobanhao-tw/laobanhao/releases/latest)
 
 Open **Assets** on the release page to find the installer. The installers are unsigned. Confirm the source before opening them.
 

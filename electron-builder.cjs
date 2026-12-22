@@ -5,7 +5,7 @@ module.exports = {
   productName: '老闆好',
   files: ['out/**/*'],
   artifactName: 'Laobanhao-${version}-${arch}.${ext}',
-  publish: { provider: 'github', owner: 'laobanhao', repo: 'laobanhao' },
+  publish: { provider: 'github', owner: 'laobanhao-tw', repo: 'laobanhao' },
   releaseInfo: { releaseNotesFile: 'release-notes.md' },
   extraMetadata: { signedMac },
   mac: {
