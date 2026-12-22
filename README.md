@@ -32,6 +32,15 @@
 
 ![需要你看裡的兩份草稿，可以編輯、複製或核准](docs/screenshots/inbox.png)
 
+## 手機版
+
+用手機開啟[老闆好](https://laobanhao.pages.dev/app/)，在「辦公室」交代工作，到「草稿」查看、修改和核准。想換座位，點「調整座位」，再點夥伴和亮起的空格。
+
+- iPhone 用 Safari 點「分享」→「加入主畫面」→「加入」
+- Android 用 Chrome 點「安裝」，或從右上角選單選「加到主畫面」
+
+手機版可用內建 AI 和示範版，手機和電腦的辦公室目前各自獨立。資料存在這支手機的瀏覽器，清除網站資料也會清掉辦公室，剩餘點數可能無法取回。
+
 ## 下載與安裝
 
 開啟 [GitHub 版本下載](https://github.com/laobanhao-tw/laobanhao/releases/latest)，展開 **Assets（下載檔案）**。如果還沒有看到安裝檔，請等新版上架。

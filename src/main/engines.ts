@@ -3,15 +3,9 @@ import { accessSync, constants, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { posix, win32 } from 'node:path'
 import { helpPages, validModelName } from '../shared/model'
-import type { Availability, Engine, Failure } from '../shared/model'
-
-export function safeBase(value: string) {
-  const url = new URL(value)
-  const local = url.hostname === '127.0.0.1' || url.hostname === 'localhost'
-  if (url.username || url.password || (url.protocol !== 'https:' && !(local && url.protocol === 'http:')))
-    throw Error('Invalid service URL')
-  return url
-}
+import type { Availability, Engine } from '../shared/model'
+import { EngineError, safeBase } from '../core/engine'
+export { EngineError, safeBase }
 
 export function allowedHelpPage(url: string, site = '') {
   if (/^https:\/\/manager\.line\.biz\/account\/@[a-zA-Z0-9._-]+\/setting\/response$/.test(url)) return true
@@ -29,11 +23,6 @@ const commands = {
   antigravity: { binary: 'agy', args: ['-p'], experimental: true },
 }
 const timeout = 300_000 // ceiling: each provider has five minutes to respond.
-export class EngineError extends Error {
-  constructor(readonly kind: Failure['kind']) {
-    super(kind)
-  }
-}
 function statFile(file: string) {
   return statSync(file, { throwIfNoEntry: false })?.isFile()
 }

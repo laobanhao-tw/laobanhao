@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Member, Task, Tile } from '../../shared/model'
 import { Person } from '../look/Person'
 import { t } from '../state'
-import { visitPath } from './grid'
+import { visitPath } from '../../core/grid'
 
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
 type Props = {

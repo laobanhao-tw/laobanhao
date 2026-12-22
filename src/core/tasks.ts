@@ -1,7 +1,6 @@
-import { randomUUID } from 'node:crypto'
 import { translate, type Key } from '../shared/i18n'
 import { findRole, role, roles } from '../shared/roles'
-import { EngineError } from './engines'
+import { EngineError } from './engine'
 import type { Engine, Failure, Member, OfficeView, Task } from '../shared/model'
 
 type Assignment = { to: string; instruction: string }
@@ -134,7 +133,7 @@ export async function perform(office: OfficeView, task: Task, ask: Ask, save: ()
       })
       step.status = 'done'
       office.drafts.unshift({
-        id: randomUUID(),
+        id: crypto.randomUUID(),
         taskId: task.id,
         memberId: member.id,
         title: job.name[lang],

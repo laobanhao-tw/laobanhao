@@ -1,3 +1,4 @@
+import { web } from './Phone'
 import type { Key } from '../shared/i18n'
 import { Furniture, Wall } from './office/Furniture'
 import { useState } from 'react'
@@ -132,7 +133,7 @@ export function Setup() {
     setSaving(false)
   }
   return (
-    <main className="setup">
+    <main className="setup" data-step={step}>
       <section className="welcome">
         <div>
           <Logo introduction />
@@ -140,7 +141,7 @@ export function Setup() {
         </div>
         <div>
           <Preview assistant={a} />
-          <p>{t('tagHelp')}</p>
+          <p>{t(web ? 'phoneHint' : 'tagHelp')}</p>
         </div>
       </section>
       <section className="wizard">
@@ -154,7 +155,7 @@ export function Setup() {
           </div>
         </div>
         <h1>{t(titles[step])}</h1>
-        <p>{t(cloud && step === 5 ? 'pickCloud' : hints[step])}</p>
+        <p>{t(cloud && step === 5 ? web ? 'phonePick' : 'pickCloud' : hints[step])}</p>
         <div className="options" key={step}>
           {step === 0 && (
             <Languages

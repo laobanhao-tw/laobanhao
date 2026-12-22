@@ -1,0 +1,237 @@
+import { expect, test, type Page } from '@playwright/test'
+import { once } from 'node:events'
+import { readFileSync } from 'node:fs'
+import { createServer, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { extname, join } from 'node:path'
+import { busyJob, cloudFake, code, freeDraft, freeJob, freeSummary, pack, packSummary, preorder } from '../cloudFake'
+import { expectClearFloor } from '../e2e/geometry'
+const officeKey = 'laobanhao.office.v1'
+
+const types: Record<string, string> = {
+  '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html; charset=utf-8',
+  '.png': 'image/png', '.webmanifest': 'application/manifest+json',
+}
+let server: Server
+let origin: string
+let mock: ReturnType<typeof cloudFake>
+let revision = 0
+
+test.beforeEach(async ({ page }) => {
+  mock = cloudFake(() => origin)
+  server = createServer((request, response) => {
+    const path = new URL(request.url!, 'http://localhost').pathname
+    if (path.startsWith('/api/')) return mock.handle(request, response)
+    if (!path.startsWith('/app/')) return response.writeHead(404).end()
+    const file = path.slice(5) || 'index.html'
+    try {
+      const bytes = readFileSync(join('dist-web', file))
+      response.writeHead(200, { 'Content-Type': types[extname(file)], 'Cache-Control': 'no-store' })
+      response.end(file === 'sw.js' ? bytes.toString().replace('const REVISION = \'', "const REVISION = '" + revision) : bytes)
+    } catch { response.writeHead(404).end() }
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  origin = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
+  page.on('pageerror', error => mock.errors.push(error.message))
+  page.on('console', msg => {
+    if (msg.type() === 'error' && !/Failed to load resource.*(503|404|402)/.test(msg.text())) mock.errors.push(msg.text())
+  })
+  await page.goto(origin + '/app/')
+})
+test.afterEach(async () => {
+  if (server?.listening) {
+    server.closeAllConnections()
+    await new Promise<void>(done => server.close(() => done()))
+  }
+  if (mock) expect(mock.errors).toEqual([])
+})
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+const read = (page: Page) => page.evaluate(() => window.office.read())
+const snap = (page: Page, name: string) => page.screenshot({ path: 'docs/screenshots/phone-' + name + '.png' })
+
+async function layout(page: Page) {
+  expect(await page.evaluate(() => {
+    const bad: string[] = []
+    if (document.documentElement.scrollWidth > innerWidth) bad.push('document')
+    for (const el of document.querySelectorAll<HTMLElement>(
+      'button, input, textarea, select, summary, a, .workspace, .wizard, dialog[open], .options, .card, .phone-tabs')) {
+      const r = el.getBoundingClientRect()
+      if (!r.width || !r.height || !el.checkVisibility()) continue
+      const control = el.matches('button, input, textarea, select, summary, a')
+      if (control && (r.width < 44 || r.height < 44)) bad.push(el.outerHTML.slice(0, 100))
+      if (!el.matches('input,textarea,select,.desk,.piece') && el.scrollWidth > el.clientWidth + 1)
+        bad.push('overflow ' + el.outerHTML.slice(0, 80))
+    }
+    for (const el of document.querySelectorAll<HTMLElement>('.plate b, .plate small'))
+      if (el.checkVisibility() && parseFloat(getComputedStyle(el).fontSize) < 12) bad.push('nameplate')
+    return bad
+  })).toEqual([])
+}
+
+async function setup(page: Page, phone = true) {
+  const next = async () => {
+    if (phone) await layout(page)
+    await button(page, '下一步').click()
+  }
+  await expect(page.getByRole('heading', { name: '歡迎來到你的辦公室' })).toBeVisible()
+  if (phone) await snap(page, 'setup')
+  await next()
+  await page.getByLabel('你的名字').fill('明美')
+  await next()
+  await page.getByLabel('使用類型').selectOption('retail')
+  await page.getByLabel('店名或公司名稱').fill('春日雜貨店')
+  await next()
+  await page.getByLabel('名字', { exact: true }).fill('米米')
+  await next()
+  if (phone) await page.locator('.chosen button').last().click()
+  await next()
+  await expect(page.getByRole('button', { name: /^內建 AI/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(button(page, '示範版')).toBeEnabled()
+  await expect(page.locator('.engines .engine button')).toHaveCount(2)
+  await expect(page.locator('.desktop-only')).toContainText('電腦版才有')
+  if (phone) await layout(page)
+  await button(page, '進入辦公室').click()
+  await expect(page.locator('.composer')).toBeVisible()
+  expect(mock.accountsCreated).toBe(0)
+}
+
+test('phone office, drafts, cloud, touch seating and persistence', async ({ page }) => {
+  const tap = (name: string) => button(page, name).tap()
+  const box = page.getByLabel('交代工作給助理', { exact: true })
+  await setup(page)
+  await tap('聘請夥伴')
+  const hire = page.getByRole('dialog', { name: '聘請夥伴' })
+  await tap('行銷部')
+  await hire.getByRole('radio', { name: /活動企劃/ }).check()
+  await hire.getByLabel('名字', { exact: true }).fill('小晴')
+  await layout(page)
+  await hire.getByRole('button', { name: '聘請夥伴', exact: true }).tap()
+  await expect(page.locator('.desk')).toHaveCount(4)
+  await layout(page)
+  await snap(page, 'office')
+  await box.fill('第一行\n第二行\n第三行\n第四行')
+  await expect.poll(() => box.evaluate(e => e.clientHeight)).toBeGreaterThan(85)
+  await page.evaluate(() => {
+    Object.defineProperty(visualViewport!, 'height', { value: 320, configurable: true })
+    visualViewport!.dispatchEvent(new Event('resize'))
+  })
+  await expect.poll(() => box.evaluate(e => e.getBoundingClientRect().bottom)).toBeLessThanOrEqual(320)
+  await expect(box).toBeInViewport({ ratio: 1 })
+  await page.evaluate(() => {
+    Reflect.deleteProperty(visualViewport!, 'height')
+    visualViewport!.dispatchEvent(new Event('resize'))
+  })
+  await box.fill(freeJob)
+  await tap('交給助理')
+  await expect(page.locator('.composer')).toContainText(freeSummary)
+  expect(mock.charges).toEqual(['free', 'free', 'free'])
+  const drafts = page.locator('.phone-tabs button').nth(1)
+  await expect(drafts).toContainText('1')
+  await drafts.tap()
+  await expect(page.locator('.card')).toContainText(freeDraft)
+  await layout(page)
+  await snap(page, 'drafts')
+  await tap('核准')
+  await tap('已核准')
+  await tap('複製')
+  await expect(button(page, '已複製')).toBeVisible()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(freeDraft)
+  await tap('設定')
+  await expect(page.locator('.update-settings, .line-connect')).toHaveCount(0)
+  await expect(page.locator('.install')).toContainText('加入主畫面')
+  await expect(page.locator('.desktop-only').first()).toContainText('LINE')
+  await expect(page.locator('.points')).toContainText(/點數餘額\s*0/)
+  await layout(page)
+  mock.freeLeftToday = mock.dailyLimit
+  await page.getByLabel('輸入序號', { exact: true }).fill(code)
+  await tap('兌換')
+  await expect(page.locator('.points')).toContainText(pack.name['zh-TW'])
+  await expect(page.locator('.points')).toContainText(/點數餘額\s*12/)
+  await page.getByRole('switch').tap()
+  await tap('儲存')
+  await tap('辦公室')
+  await tap('聘請夥伴')
+  await tap('用這個擴充包的建議團隊')
+  await expect(page.locator('.desk')).toHaveCount(5)
+  await button(page, preorder.title['zh-TW']).tap()
+  await tap('交給助理')
+  await expect(page.locator('.composer')).toContainText(packSummary)
+  expect(mock.charges.slice(3)).toEqual(['point', 'point', 'point'])
+  await box.fill(busyJob)
+  await tap('交給助理')
+  await expect(page.locator('.composer')).toContainText('AI 現在比較忙')
+  expect(mock.pointRefunds).toBe(1)
+  await tap('調整座位')
+  await page.locator('.desk.front').tap()
+  await layout(page)
+  await tap('第 4 列第 2 格')
+  await expect.poll(async () => (await read(page)).members[0].desk).toEqual({ x: 1, y: 3 })
+  await tap('完成調整')
+  for (const width of [360, 390, 430, 768]) {
+    await page.setViewportSize({ width, height: 844 })
+    await layout(page)
+    await expectClearFloor(page)
+    await drafts.tap()
+    await layout(page)
+    await tap('辦公室')
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+  const before = await read(page)
+  await page.reload()
+  await expect(page.locator('.desk')).toHaveCount(5)
+  await expect.poll(async () => (await read(page)).cloud?.seats).toBe(4)
+  expect(await read(page)).toEqual(before)
+  expect(before.drafts.some(d => d.body === freeDraft && d.status === 'approved')).toBe(true)
+  expect(mock.accountsCreated).toBe(1)
+  expect(mock.packDownloads).toEqual([1])
+  await tap('設定')
+  await expect(page.locator('.points')).toContainText(/點數餘額\s*9/)
+  await tap('English')
+  await tap('儲存')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await expect(button(page, 'Settings')).toBeVisible()
+  await layout(page)
+})
+
+test('offline shell, waiting update, and explicit recovery from damaged storage', async ({ page, context }) => {
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true))
+  await page.reload()
+  await expect(button(page, '下一步')).toBeVisible()
+  revision++
+  await page.evaluate(async () => { await (await navigator.serviceWorker.ready).update() })
+  await expect(page.locator('.reload-bar')).toContainText('有新版本')
+  await Promise.all([page.waitForEvent('load'), button(page, '重新整理').tap()])
+  await expect(button(page, '下一步')).toBeVisible()
+  expect(await page.evaluate(async () => {
+    const names = (await caches.keys()).filter(name => name.startsWith('laobanhao:'))
+    const keys = await (await caches.open(names[0])).keys()
+    return [names.length, keys.some(key => new URL(key.url).pathname.startsWith('/api/'))]
+  })).toEqual([1, false])
+  await page.evaluate(key => localStorage.setItem(key, '{'), officeKey)
+  await context.setOffline(true)
+  await page.reload()
+  await expect(page.getByRole('alert')).toContainText('讀不到')
+  page.once('dialog', dialog => dialog.accept())
+  await button(page, '重設手機辦公室').tap()
+  await expect(button(page, '下一步')).toBeVisible()
+})
+
+test.describe('desktop width', () => {
+  test.use({ viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false })
+  test('keeps the existing two-column office and desktop toolbar', async ({ page }) => {
+    await setup(page, false)
+    await expect(page.locator('.phone-tabs')).toBeHidden()
+    await expect(page.locator('header .languages')).toBeVisible()
+    await expect(page.locator('aside')).toBeVisible()
+    await expect(page.locator('.desk')).toHaveCount(4)
+    expect(await page.evaluate(() => {
+      const bounds = (selector: string) => document.querySelector(selector)!.getBoundingClientRect()
+      const board = document.querySelector('.board')!
+      return [innerWidth, innerHeight, bounds('header').height, Math.round(bounds('.left').right),
+        Math.round(bounds('aside').left), bounds('aside').right, bounds('.composer').bottom,
+        board.scrollHeight <= board.clientHeight, document.documentElement.scrollWidth <= innerWidth]
+    })).toEqual([1280, 800, 76, 909, 909, 1280, 788, true, true])
+  })
+})

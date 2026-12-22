@@ -9,6 +9,7 @@ import {
   type Language,
   type Look,
 } from '../shared/model'
+import { web, DesktopOnly } from './Phone'
 import { RolePicker } from './RolePicker'
 import { freshSeed, Person } from './look/Person'
 import { act, t, useOffice, report } from './state'
@@ -62,7 +63,7 @@ export function Errors() {
   const error = useOffice((s) => s.error)
   return error ? (
     <Modal title={t('brand')} close={() => report()}>
-      <p role="alert">{t(error)}</p>
+      <p role="alert">{t(web && error === 'saveError' ? 'phoneSaveError' : error)}</p>
     </Modal>
   ) : null
 }
@@ -141,15 +142,16 @@ export function Engines({
   useEffect(() => ready(value === 'demo' || !!available?.[value]), [value, available, ready])
   return (
     <div className="engines">
-      {engines.filter(id => cloud || id !== 'builtin').map((id) => (
+      {engines.filter(id => web ? id === 'builtin' || id === 'demo' : cloud || id !== 'builtin').map((id) => (
         <div className="engine" key={id}>
           <button aria-pressed={id === value} onClick={() => { change(id); mark(undefined) }}>
             <span>
-              <b>{t(cloud && id === 'demo' ? 'play' : id)}</b>
+              <b>{t(!web && cloud && id === 'demo' ? 'play' : id)}</b>
               {id !== 'demo' && id !== 'builtin' && available?.[id] && <small>{t(id === 'deepseek' ? 'savedKey' : 'ready')}</small>}
             </span>
-            <span>{t(`about_${id}`)}</span>
+            {!web && <span>{t(`about_${id}`)}</span>}
           </button>
+          {web && <p>{t(`about_${id}`)}</p>}
           {id !== 'demo' && id !== 'builtin' && value === id && (
             <div className="help">
               <ol>
@@ -197,6 +199,7 @@ export function Engines({
           )}
         </div>
       ))}
+      {web && <DesktopOnly />}
       {!cloud || (value !== 'demo' && !(settings && value === 'builtin')) ? <p className="hint">{t(value === 'builtin' ? 'cloudPrivacy' : 'privacy', { demo: t(cloud ? 'play' : 'demo') })}</p> : null}
     </div>
   )

@@ -2,6 +2,7 @@ node_modules/
 .cache/
 out/
 dist/
+dist-web/
 release/
 test-results/
 playwright-report/

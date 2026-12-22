@@ -1,6 +1,7 @@
+import { web } from '../Phone'
 import { Furniture, Wall } from './Furniture'
 import { useRef, useState, type ButtonHTMLAttributes, type PointerEvent } from 'react'
-import { canPlace, floorSize } from './grid'
+import { canPlace, floorSize } from '../../core/grid'
 import { DeskArt } from './DeskArt'
 import { DepartmentIcon } from '../DepartmentIcon'
 import { departments, isDepartment } from '../../shared/departments'
@@ -39,10 +40,13 @@ export function Floor({
   const lang = useOffice((s) => s.lang)
   const packs = useOffice(s => s.data?.cloud?.packs)
   const [arrange, toggle] = useState(false)
+  const [selected, pick] = useState<string>()
   const [target, highlight] = useState<Tile>()
+  const dragged = useRef(false)
   const grid = useRef<HTMLDivElement>(null)
   const [kind, select] = useState<Decoration['kind']>('plant')
   const items = [...members, ...furniture]
+  const chosen = items.find(item => item.id === selected)
   const desks = items.map((item) => item.desk)
   const interests = [
     ...members,
@@ -58,20 +62,36 @@ export function Floor({
     return canPlace(tile, items, m) ? tile : undefined
   }
   function move(m: Member | Decoration, tile?: Tile) {
-    if (tile && canPlace(tile, items, m)) void act(window.office.move(m.id, tile))
+    if (tile && canPlace(tile, items, m)) {
+      pick(undefined)
+      void act(window.office.move(m.id, tile))
+    }
     highlight(undefined)
   }
   function movement(m: Member | Decoration): ButtonHTMLAttributes<HTMLButtonElement> {
     if (!arrange) return {}
     return {
+      ...(web && {
+        'aria-pressed': selected === m.id,
+        onClick: () => {
+          if (!dragged.current) pick(selected === m.id ? undefined : m.id)
+          dragged.current = false
+        },
+      }),
       onPointerDown(e) {
+        dragged.current = false
+        if (web && e.pointerType !== 'mouse') return
         if (e.button === 0) e.currentTarget.setPointerCapture(e.pointerId)
       },
       onPointerMove(e) {
-        if (e.currentTarget.hasPointerCapture(e.pointerId)) highlight(hit(e, m))
+        if ((!web || e.pointerType === 'mouse') && e.currentTarget.hasPointerCapture(e.pointerId)) highlight(hit(e, m))
       },
       onPointerUp(e) {
-        if (e.currentTarget.hasPointerCapture(e.pointerId)) move(m, hit(e, m))
+        if ((web && e.pointerType !== 'mouse') || !e.currentTarget.hasPointerCapture(e.pointerId)) return
+        const tile = hit(e, m)
+        if (web && tile?.x === m.desk.x && tile.y === m.desk.y) return
+        dragged.current = true
+        move(m, tile)
       },
       onLostPointerCapture: () => highlight(undefined),
       onKeyDown(e) {
@@ -105,13 +125,16 @@ export function Floor({
         ) : (
           <span>{members.length <= 1 ? t('solo') : t('members', { total: members.length })}</span>
         )}
-        <button aria-pressed={arrange} className="small" onClick={() => toggle(!arrange)}>
+        <button aria-pressed={arrange} className="small" onClick={() => { pick(undefined); toggle(!arrange) }}>
           {t(arrange ? 'finish' : 'arrange')}
         </button>
       </div>
-      {arrange && <p className="move-help">{t('arranging')}</p>}
+      {arrange && <p className="move-help">{t(web ? 'tapMove' : 'arranging')}</p>}
+      {web && chosen && 'kind' in chosen && <button className="remove-selected" onClick={async () => {
+        if (await act(window.office.removeFurniture(chosen.id))) pick(undefined)
+      }}>{t('removeFurniture', { item: t(chosen.kind) })}</button>}
       <div className="board">
-        <div className="room" style={{ minWidth: cols * 110 }}>
+        <div className="room" style={{ minWidth: web ? `calc(${cols} * var(--tile-width, 110px))` : cols * 110 }}>
           <Wall />
           <div
             className={'tiles' + (arrange ? ' moving' : '')}
@@ -144,7 +167,7 @@ export function Floor({
                     <use href={'#' + item.kind} />
                   </svg>
                 </button>
-                {arrange && (
+                {arrange && !web && (
                   <button
                     className="remove"
                     aria-label={t('removeFurniture', { item: t(item.kind) })}
@@ -155,6 +178,12 @@ export function Floor({
                 )}
               </div>
             ))}
+            {chosen && Array.from({ length: rows * cols }, (_, index) => {
+              const tile = { x: index % cols, y: Math.floor(index / cols) }
+              if ((tile.x === chosen.desk.x && tile.y === chosen.desk.y) || !canPlace(tile, items, chosen)) return null
+              return <button className="free-tile" key={index} style={cell(tile)}
+                aria-label={t('freeTile', { row: tile.y + 1, col: tile.x + 1 })} onClick={() => move(chosen, tile)} />
+            })}
             {target && <div className="target" style={cell(target)} />}
             {members.map((m, index) => {
               const s = status(m, task)

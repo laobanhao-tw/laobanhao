@@ -1,4 +1,4 @@
-import type { Tile } from '../../shared/model'
+import type { Tile } from '../shared/model'
 
 export function floorSize(count: number, occupied: Tile[] = []) {
   let cols = 6,

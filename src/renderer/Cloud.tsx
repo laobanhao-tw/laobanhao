@@ -1,3 +1,4 @@
+import { web } from './Phone'
 import { useEffect, useState } from 'react'
 import templates from '../../resources/templates.json'
 import type { Account } from '../shared/cloud'
@@ -69,7 +70,7 @@ export function Points({ value, change }: { value: boolean; change: (value: bool
       </form>
       <div role="status">{loading ? t('loadingAccount') : message && t(message)}</div>
       <button className="plain preference" role="switch" aria-checked={value} onClick={() => change(!value)}>
-        {t('usePoints')}<span aria-hidden="true" />
+        {t(web ? 'phonePriority' : 'usePoints')}<span aria-hidden="true" />
       </button>
       <p>{t('billing')}</p>
       <Buy packs />

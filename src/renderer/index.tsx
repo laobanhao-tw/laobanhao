@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { freeSeats, helpPages, remainingSeats, seatLimit, shirts, type OfficeView, type Office, type Failure, type Draft, type Member, type Profile } from '../shared/model'
 import { findRole } from '../shared/roles'
 import { channelLabel } from '../shared/i18n'
+import { DesktopOnly, InstallHelp, ReloadBar, web } from './Phone'
 import { Jobs, Points, Problem } from './Cloud'
 import { Broadcast, LineCard, LineSettings, LineStatus, SentCard } from './Line'
 import { Editor } from './Editor'
@@ -70,7 +71,9 @@ function Settings({ profile, close }: { profile: Profile } & Close) {
   const [available, ready] = useState(false)
   return (
     <Modal title={t('settings')} close={close}>
-      {cloud && <button className="line-connect" onClick={() => showLine(true)}>{t('lineConnect')}</button>}
+      {web && <InstallHelp />}
+      {web && <DesktopOnly line />}
+      {!web && cloud && <button className="line-connect" onClick={() => showLine(true)}>{t('lineConnect')}</button>}
       {lineOpen && <LineSettings close={() => showLine(false)} />}
       {cloud && <Points value={points} change={prefer} />}
       <h3>{t('language')}</h3>
@@ -326,9 +329,16 @@ function Desktop({ data }: { data: OfficeView }) {
   const [panel, set] = useState<'hire' | 'tasks' | 'settings' | Member>()
   const software = useOffice(s => s.data?.update)
   const [dismissed, dismiss] = useState<string>()
+  const [drafts, showDrafts] = useState(false)
   const [text, write] = useState('')
   const box = useRef<HTMLTextAreaElement>(null)
   const cloud = useOffice(s => s.data?.cloud)
+  useEffect(() => {
+    if (!web || !box.current || !matchMedia('(max-width: 1023px)').matches) return
+    const area = box.current
+    area.style.height = 'auto'
+    area.style.height = area.scrollHeight + 2 + 'px'
+  }, [text, drafts])
   const task = data.tasks[0]
   const full = remainingSeats(data.members, cloud?.seats) <= 0
   const busy = task?.status === 'working'
@@ -336,7 +346,7 @@ function Desktop({ data }: { data: OfficeView }) {
   const close = () => set(undefined)
   return (
     <>
-      <header>
+      <header className={drafts ? 'show-drafts' : undefined}>
         <Logo />
         <strong className="business">{profile.businessName}</strong>
         {data.line?.active && <LineStatus line={data.line} />}
@@ -353,7 +363,7 @@ function Desktop({ data }: { data: OfficeView }) {
           />
         </nav>
       </header>
-      <main className="workspace">
+      <main className={drafts ? 'workspace show-drafts' : 'workspace'}>
         <div className="left">
           <Floor members={data.members} furniture={data.furniture} task={task} edit={set} />
           <section className="composer">
@@ -361,7 +371,7 @@ function Desktop({ data }: { data: OfficeView }) {
               <Person {...assistant.look} />
               <h3>{t('ask')}</h3>
               <small>
-                {assistant.name} · {t((assistant.engine ?? profile.defaultEngine) === 'demo' && cloud ? 'play' : assistant.engine ?? profile.defaultEngine)}
+                {assistant.name} · {t((assistant.engine ?? profile.defaultEngine) === 'demo' && cloud && !web ? 'play' : assistant.engine ?? profile.defaultEngine)}
               </small>
             </div>
             <div aria-live="polite">
@@ -399,6 +409,13 @@ function Desktop({ data }: { data: OfficeView }) {
         </div>
         <Inbox data={data} />
       </main>
+      {web && <nav className="phone-tabs">
+        <button aria-pressed={!drafts && panel !== 'settings'} onClick={() => showDrafts(false)}>{t('office')}</button>
+        <button aria-pressed={drafts && panel !== 'settings'} onClick={() => showDrafts(true)}>
+          {t('phoneDrafts')}<b className="count">{data.drafts.filter(d => d.status === 'new').length}</b>
+        </button>
+        <button aria-pressed={panel === 'settings'} onClick={() => set('settings')}>{t('settings')}</button>
+      </nav>}
       <div aria-live="polite">
         {software && (software.status === 'ready' || software.status === 'manual') && dismissed !== software.version &&
           <SoftwareUpdate dismiss={() => dismiss(software.version)} />}
@@ -429,6 +446,7 @@ function App() {
   return (
     <>
       {data && (data.profile ? <Desktop data={data} /> : <Setup />)}
+      {web && <ReloadBar />}
       <Errors />
     </>
   )

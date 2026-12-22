@@ -1,0 +1,228 @@
+.phone-tabs { display: none }
+.install, .desktop-only { margin-bottom: 20px; overflow-wrap: anywhere }
+.install p + p, .engine p { margin-top: 6px }
+.reload-bar {
+  position: fixed;
+  z-index: 20;
+  top: calc(env(safe-area-inset-top) + var(--offset, 0px) + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  white-space: nowrap;
+  align-items: center;
+  gap: 12px;
+  border-radius: 16px;
+  background: var(--teal);
+  color: white;
+  padding: 6px 6px 6px 18px;
+  box-shadow: 0 5px 18px #14302f33;
+}
+.reload-bar button { color: var(--teal); min-height: 44px }
+.recovery { max-width: 30rem; margin: 12dvh auto; padding: 24px }
+.recovery button { margin: 20px 8px 0 0 }
+.free-tile {
+  padding: 0;
+  border-radius: 10px;
+  background: #e2f2eabf;
+  border: 1px dashed var(--teal);
+}
+.moving button[aria-pressed=true] { outline: 3px solid var(--teal); outline-offset: -3px }
+.remove-selected { margin-bottom: 6px; color: var(--orange) }
+
+@media (max-width: 1023px) {
+  :root {
+    --top: env(safe-area-inset-top, 0px);
+    --bottom: env(safe-area-inset-bottom, 0px);
+    --height: min(100dvh, var(--visible, 100dvh));
+    --tile-width: 54px;
+    -webkit-text-size-adjust: 100%;
+  }
+  #root {
+    display: flex;
+    flex-direction: column;
+    position: fixed;
+    inset: var(--offset, 0px) 0 auto;
+    height: var(--height);
+    padding: var(--top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  }
+  #root :is(button, select, input, textarea, summary) {
+    min-width: 44px;
+    min-height: 44px;
+    font-size: 16px;
+  }
+  #root :is(button, select) { padding-inline: 10px }
+  #root :is(.team small, .chosen strong, .instructions-meta) { font-size: 16px }
+  #root :is(.team input, .swatches button) { width: 44px; height: 44px; margin: 0 }
+  #root .team input { border: 12px solid transparent; background-clip: content-box }
+  .setup {
+    display: flex;
+    flex-direction: column;
+    background: #e3eee4;
+    min-height: 0;
+    height: 100%;
+    padding: 0 12px calc(12px + var(--bottom));
+    overflow: auto;
+  }
+  .welcome { align-items: center; padding: 14px 0; gap: 12px; text-align: center }
+  .welcome .logo { justify-content: center; gap: 8px }
+  .welcome h2 { margin-top: 4px; font-size: 18px }
+  .welcome > div + div { padding-bottom: 0; margin: 0 }
+  .welcome .preview { width: min(75vw, 40dvh, 390px); margin: auto; border-width: 5px }
+  .welcome .preview + p { margin-top: 16px }
+  .setup:not([data-step="0"]) .welcome :is(h2, div + div), .mascot { display: none }
+  .wizard {
+    width: min(100%, 600px);
+    margin: auto auto 0;
+    max-height: none;
+    padding: 18px 16px 12px;
+    border-radius: 20px;
+    min-height: 0;
+    flex: 1;
+  }
+  .wizard h1 { margin: 12px 0 6px; font-size: 24px }
+  .options { margin-top: 12px; flex: 1; overscroll-behavior: contain }
+  .options .languages { gap: 8px }
+  .options .languages button { padding-block: 14px }
+  .wizard footer { padding-top: 10px }
+  .wizard footer .primary { flex: 1; max-width: 100% }
+  .setup[data-step="0"] .wizard { flex: 0 0 auto; margin-block: auto }
+  .setup[data-step="0"] .options { flex: none }
+  .appearance { flex-wrap: wrap; justify-content: center; padding: 12px; gap: 10px }
+  .portrait { flex: 0 0 82px }
+  .appearance .swatches { grid-template-columns: repeat(5, 44px); gap: 7px }
+  .teammate-form { grid-template-columns: minmax(0, 1fr); gap: 16px }
+  .teammate-settings .team { max-height: none; overflow: visible }
+  .teammate-work { border: 0; border-top: 1px solid var(--line); padding: 16px 0 0 }
+  .points dl { grid-template-columns: 1fr auto; gap: 4px 8px }
+  .points .preference { gap: 6px }
+  .engine > button { white-space: nowrap }
+  .install { padding-bottom: 18px; border-bottom: 1px solid var(--line) }
+  .install button { margin-top: 8px }
+  dialog, dialog.wide, dialog.wide:has(.teammate-form) {
+    inset: var(--offset, 0px) 0 auto;
+    width: 100%;
+    max-width: none;
+    height: var(--height);
+    max-height: none;
+    padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
+    margin: 0;
+    border-radius: 0;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+  }
+  dialog[open] { display: flex; flex-direction: column }
+  dialog > * { flex-shrink: 0; min-width: 0 }
+  .modal-head { padding: calc(10px + var(--top)) 0 12px; margin-bottom: 8px; border-bottom: 1px solid var(--line) }
+  dialog footer, dialog > .actions {
+    position: sticky;
+    margin: auto 0 0;
+    z-index: 1;
+    bottom: 0;
+    gap: 6px;
+    padding: 10px 0 calc(10px + var(--bottom));
+    border-top: 1px solid var(--line);
+    background: var(--paper);
+    flex-wrap: wrap;
+  }
+  dialog footer .primary { flex: 1 }
+  .actions { flex-wrap: wrap }
+  .history .row { flex-wrap: wrap }
+  header {
+    height: auto;
+    padding: 8px 10px;
+    gap: 6px;
+  }
+  header .logo { gap: 5px; font-size: 18px }
+  header .logo svg { width: 30px; height: 30px }
+  header nav { gap: 6px }
+  header nav > :nth-child(n+3), header.show-drafts nav { display: none }
+  header.show-drafts .business { margin-left: auto }
+  #root header button { padding-inline: 8px; gap: 2px }
+  .workspace { flex: 1; min-height: 0; display: flex; height: auto }
+  .workspace:not(.show-drafts) aside, .show-drafts .left { display: none }
+  .workspace > * { min-width: 0; flex: 1 }
+  .workspace aside { padding: 16px 14px 0; border: 0 }
+  .card { padding: 14px }
+  #root .tabs button, #root .actions button { padding-inline: 6px }
+  .phone-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    width: 100%;
+    gap: 4px;
+    background: var(--paper);
+    border-top: 1px solid var(--line);
+    padding: 6px 8px calc(6px + var(--bottom));
+  }
+  #root .phone-tabs button {
+    -webkit-tap-highlight-color: transparent; /* the tab has its own selected state */
+    box-shadow: none;
+    gap: 6px;
+    height: 48px;
+    border: none;
+    padding: 0;
+  }
+  .phone-tabs .count { padding: 0 7px }
+  .workspace .left, .workspace .left:has(.jobs) {
+    padding: 6px 10px 8px;
+    gap: 12px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .heading { gap: 8px; margin-bottom: 6px; flex-wrap: wrap }
+  .heading h2 { font-size: 19px }
+  .heading:has(select) h2 { display: none }
+  .heading select { flex: 1; width: 0 }
+  #root .heading :is(select, button) { padding-inline: 6px }
+  .heading span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; flex: 1 }
+  .move-help { margin-bottom: 6px }
+  .board { border-width: 4px; border-radius: 16px; overscroll-behavior: contain }
+  .board .room > .wall { height: clamp(42px, 12vw, 80px) }
+  .board .tiles { --tile-min-height: 68px }
+  #root .tiles button { padding: 0; touch-action: pan-x pan-y pinch-zoom }
+  .tiles .front::before { width: 94%; height: 76%; bottom: 8% }
+  .tiles .desk-art .sprite { bottom: 32%; height: 108% }
+  .tiles .sprite .person { width: 100%; height: 100% }
+  .tiles .plate {
+    bottom: 3px;
+    padding: 2px 4px;
+    gap: 2px;
+    font-size: 12px;
+    justify-content: center;
+    max-width: 98%;
+  }
+  .tiles .plate svg { width: 13px; height: 13px }
+  .tiles .desk small { font-size: 12px; padding: 0 2px }
+  .tiles .plate .idle, .tiles .speech { display: none }
+  .tiles .plate:has(small:not(.idle)) { flex-direction: column; gap: 0 }
+  .tiles .plate:has(small:not(.idle)) svg { display: none }
+  .tiles .plate b { max-width: 100% }
+  .tiles .plate small { max-width: 100%; overflow: hidden; text-overflow: ellipsis }
+  .tiles .desk-top { bottom: 12% }
+  .tiles .desk:has(small:not(.idle)) .desk-top { bottom: 19% }
+  .tiles .chair { bottom: 20% }
+  .workspace .composer:has(.jobs) { padding: 8px 10px }
+  .composer .row { gap: 8px }
+  .composer .person { width: 32px; height: 32px }
+  .composer .row small { flex: 1 }
+  .composer .summary, .composer [role=alert] { max-height: 3.1em; overflow: auto }
+  .composer .jobs { display: flex; max-height: none; margin: 3px -4px; overscroll-behavior-x: contain }
+  .composer .jobs > div { flex: none; flex-wrap: nowrap; padding: 4px }
+  .composer .jobs > div + div { padding-top: 4px }
+  .jobs button span { max-width: 75vw }
+  .composer textarea { max-height: min(155px, calc(var(--height) * .26)); flex: 1 }
+  #root .composer button.primary { gap: 2px; padding-inline: 8px }
+  .composer button.primary span { display: none }
+  [data-keyboard]:has(.composer textarea:focus) header,
+  [data-keyboard] .composer > :not(.row:last-child) { display: none }
+  [data-keyboard] .left:has(textarea:focus) .floor { overflow: hidden }
+  [data-keyboard] .composer { grid-row: 2 }
+  [data-keyboard] .setup .welcome, [data-keyboard] .wizard > p, [data-keyboard] .steps { display: none }
+  [data-keyboard] .wizard { padding-top: 4px }
+  [data-keyboard] .wizard h1 { margin-top: 4px }
+  @media (max-width: 520px) {
+    header:not(.show-drafts) .business { display: none }
+    .welcome .preview { width: min(73vw, 34dvh) }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important }
+  }
+}
