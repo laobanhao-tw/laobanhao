@@ -4,6 +4,7 @@ import { freeSeats, helpPages, remainingSeats, seatLimit, shirts, type OfficeVie
 import { findRole } from '../shared/roles'
 import { channelLabel } from '../shared/i18n'
 import { Jobs, Points, Problem } from './Cloud'
+import { Broadcast, LineCard, LineSettings, LineStatus, SentCard } from './Line'
 import { Editor } from './Editor'
 import { Setup } from './Setup'
 import { Floor } from './office/Floor'
@@ -62,12 +63,15 @@ function SoftwareUpdate({ dismiss }: { dismiss?: () => void }) {
 }
 function Settings({ profile, close }: { profile: Profile } & Close) {
   const cloud = useOffice(s => s.data?.cloud)
+  const [lineOpen, showLine] = useState(false)
   const [points, prefer] = useState(!!profile.usePoints)
   const [engine, change] = useState(profile.defaultEngine)
   const [lang, language] = useState(profile.language)
   const [available, ready] = useState(false)
   return (
     <Modal title={t('settings')} close={close}>
+      {cloud && <button className="line-connect" onClick={() => showLine(true)}>{t('lineConnect')}</button>}
+      {lineOpen && <LineSettings close={() => showLine(false)} />}
       {cloud && <Points value={points} change={prefer} />}
       <h3>{t('language')}</h3>
       <Languages value={lang} change={language} />
@@ -183,6 +187,7 @@ function DraftCard({ draft, member }: { draft: Draft; member: Member }) {
       </button>
       {help}
       <DraftActions draft={draft} body={draft.body} />
+      {draft.status === 'approved' && <Broadcast draft={draft} />}
       {open && (
         <Modal title={title} close={() => show(false)} wide>
           <label>
@@ -196,8 +201,14 @@ function DraftCard({ draft, member }: { draft: Draft; member: Member }) {
     </article>
   )
 }
-function Inbox({ data }: { data: Office }) {
-  const [tab, select] = useState<Draft['status']>('new')
+function Inbox({ data }: { data: OfficeView }) {
+  const line = data.line?.active ? data.line : undefined
+  const [selected, select] = useState<Draft['status'] | 'lineSent'>('new')
+  const tab = !line && selected === 'lineSent' ? 'new' : selected
+  const waiting = line?.items.filter(i => i.status === 'new').length ?? 0
+  const items = line?.items.filter(i => i.status === tab) ?? []
+  const sent = tab === 'lineSent' ? line?.sent ?? [] : []
+  const tabs = line ? ['new', 'lineSent', 'approved', 'dismissed'] as const : ['new', 'approved', 'dismissed'] as const
   const approved = data.drafts.filter(d => d.status === 'approved').length
   const [previous, remember] = useState(approved)
   useEffect(() => {
@@ -223,23 +234,27 @@ function Inbox({ data }: { data: Office }) {
       )}
       <div className="row">
         <h2>{t('inbox')}</h2>
-        <b className="count">{data.drafts.filter((d) => d.status === 'new').length}</b>
+        <b className="count">{waiting + data.drafts.filter((d) => d.status === 'new').length}</b>
       </div>
+      {line && <p className="line-today">{t('lineToday', { count: line.today, waiting })}</p>}
+      {line?.issue && <p role="alert">{t(line.issue, { tab: 'Messaging API' })}</p>}
       <div className="tabs">
-        {(['new', 'approved', 'dismissed'] as const).map((key) => (
+        {tabs.map((key) => (
           <button key={key} aria-pressed={tab === key} onClick={() => select(key)}>
             {t(key)}
           </button>
         ))}
       </div>
-      <div className="cards">
+      <div className="cards" key={tab}>
         {failures.map((failure, i) => (
           <Problem key={i} failure={failure} />
         ))}
+        {sent.map(item => <SentCard key={item.id} item={item} />)}
+        {line && items.map(item => <LineCard key={item.id} item={item} line={line} />)}
         {visible.map((d) => (
           <DraftCard key={d.id} member={data.members.find((m) => m.id === d.memberId)!} draft={d} />
         ))}
-        {!visible.length && !failures.length && (
+        {!visible.length && !items.length && !sent.length && !failures.length && (
           <div className="empty">
             <svg aria-hidden="true" width="104" height="86" viewBox="0 0 104 86">
               <ellipse cx="52" cy="76" rx="45" ry="6" fill="#eee7d8" />
@@ -324,6 +339,7 @@ function Desktop({ data }: { data: OfficeView }) {
       <header>
         <Logo />
         <strong className="business">{profile.businessName}</strong>
+        {data.line?.active && <LineStatus line={data.line} />}
         <nav>
           <button onClick={() => set('hire')}>
             <span aria-hidden="true">＋</span>

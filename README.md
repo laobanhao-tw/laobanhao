@@ -8,7 +8,7 @@
 
 試著交代一句「幫我安排下週的讀書進度」或「幫我寫一篇週末新品上市的貼文」，專屬助理會把工作分給適合的 AI 夥伴，寫好的草稿都收在右邊的「需要你看」。
 
-你可以先改內容、核對細節，再複製到要使用的地方。**按「核准」只會把草稿移到「已核准」，發文、傳訊息都由你自己來。**
+你可以先改內容、核對細節，再複製到要使用的地方。**按「核准」只會把草稿移到「已核准」，發文、傳訊息都由你自己來。** 唯一的例外是你自己接上 LINE 官方帳號並選了「自動回覆」，請看[讓夥伴幫你回 LINE 官方帳號](#讓夥伴幫你回-line-官方帳號)。
 
 想先看看怎麼用？選「示範版」就能試一輪，免申請帳號，也不用付費。
 
@@ -89,6 +89,27 @@
 
 「設定」可以選辦公室預設使用的 AI。夥伴選「跟辦公室一樣」就會沿用這項設定，也可以點辦公桌替夥伴指定其他 AI。使用示範版以外的服務時，服務商會收到辦公室資料和工作內容，也可能收費，請先確認費用，避免填入個資。
 
+## 讓夥伴幫你回 LINE 官方帳號
+
+到「設定」點「連接 LINE 官方帳號」，接上你自己的帳號。可以選「自動回覆」或「我來按傳送」。
+
+- 選「自動回覆」時，常見問題會在一分鐘內自動回覆，這種回覆 LINE 不收費。
+- 提到退款、付款、客訴、健康、法律，或夥伴判斷缺少店家資訊的問題，客人會先收到一則簡短的「已收到」通知（每位客人每 30 分鐘最多一次），再等你處理。
+- 自動回覆的常見問題有上限，每位客人每天 8 則、全部每天 300 則。
+- 打開「暫停」就會停止所有傳送。
+- 每一則自動回覆都列在「已傳送」並標上「自動」，方便你檢查。
+- 超過一分鐘後才傳送，會用掉官方帳號的訊息額度。
+
+**需要準備**　先在 LINE 官方帳號啟用 Messaging API，再把 Channel secret 和 Channel access token (long-lived) 自己貼進連接畫面。建議同時關閉 LINE 的關鍵字自動回應，避免客人收到兩次回覆。
+
+**隱私**　這兩組資料和私密金鑰只會加密存在這台電腦。轉送伺服器只暫存加密訊息，這台電腦收到後就會刪除。客人的訊息只會交給內建 AI 或 DeepSeek 寫草稿，不會交給你電腦上的 Claude、ChatGPT 或 Antigravity。老闆好開著才能接收訊息。
+
+![連接 LINE 官方帳號的畫面](docs/screenshots/line-connect.png)
+
+![需要你看裡等你按傳送的 LINE 訊息和草稿](docs/screenshots/line-inbox.png)
+
+![已傳送裡標上自動的 LINE 回覆](docs/screenshots/line-auto.png)
+
 ## 常見問題
 
 **為什麼換了問題，草稿還是很像？**
@@ -117,7 +138,7 @@
 
 You are the boss. Your AI teammates do the work.
 
-Laobanhao is a desktop app for personal and small business tasks. The free office includes an assistant and up to three teammates. Tell your assistant what you need, then review drafts in the Inbox. Approval only changes a draft’s status. You choose what to copy and send.
+Laobanhao is a desktop app for personal and small business tasks. The free office includes an assistant and up to three teammates. Tell your assistant what you need, then review drafts in the Inbox. Approval only changes a draft’s status. You choose what to copy and send, except for the automatic replies you can turn on for a connected LINE Official Account.
 
 [Official site](https://laobanhao.pages.dev) · [Download the latest version](https://github.com/laobanhao-tw/laobanhao/releases/latest)
 
@@ -129,6 +150,23 @@ Open **Assets** on the release page to find the installer. The installers are un
 Choose English and keep Demo selected to try sample drafts without an account. Use Settings to change the default AI for new hires or click a desk to change an existing teammate. Claude Code, Codex and experimental Antigravity require separate setup. DeepSeek uses an encrypted key. External providers receive your business details and tasks and may charge fees.
 
 The local `office.json` file contains readable business data and drafts. Close the app before backing it up. Released under the [MIT License](LICENSE).
+
+### Let a teammate answer your LINE Official Account
+
+Open Settings, choose to connect a LINE Official Account and connect your own. Pick automatic replies or press Send yourself.
+
+- In automatic mode, common questions are answered inside one minute, which LINE does not charge for.
+- Questions about refunds, payments, complaints, health or legal matters, or shop facts the teammate judges to be missing, get a short "received" note (at most once per customer every 30 minutes) and wait for you.
+- Automatic answers are capped at 8 per customer and 300 in total per day.
+- The pause switch stops all sending.
+- Every automatic reply is listed under Sent with an automatic label for you to audit.
+- Sending after the one-minute window uses your account's message quota.
+
+**What you need**  Turn on the Messaging API, then paste your Channel secret and Channel access token (long-lived) into the connect screen yourself. Turn off LINE keyword auto-responses so customers are not answered twice.
+
+**Privacy**  The two values and the private key stay encrypted on this computer. The relay server only holds sealed messages until this computer fetches them. Customer messages are only sent to the built-in AI or DeepSeek for drafting, never to Claude, ChatGPT or Antigravity tools on your computer. The app must be open to receive messages.
+
+The connect screen and both inbox views are pictured in the Chinese section above.
 
 ### Development
 

@@ -232,3 +232,19 @@ it('reads seat grants from account creation, refresh, work and redemption', asyn
   expect((await client.account()).seats).toBeUndefined()
   expect(client.seats).toBeUndefined()
 })
+
+it('uses only relay dates, ignores small differences and invalid dates, and caps skew at one day', async () => {
+  const { client, request } = mock()
+  const now = Date.UTC(2026, 11, 23)
+  vi.spyOn(Date, 'now').mockReturnValue(now)
+  const date = (seconds: number) => new Date(now + seconds * 1000).toUTCString()
+  for (const [value, expected] of [[date(1), 0], [date(2), 2000], [date(-90000), -86400000],
+    [date(90000), 86400000], ['invalid', 86400000], [undefined, 86400000]] as const) {
+    request.mockResolvedValueOnce(new Response(null, { status: 204, headers: value ? { Date: value } : undefined }))
+    await client.relay('events/ack', {})
+    expect(client.relayOffset).toBe(expected)
+  }
+  request.mockResolvedValueOnce(Response.json(account, { headers: { Date: date(-120) } }))
+  await client.account()
+  expect(client.relayOffset).toBe(86400000)
+})

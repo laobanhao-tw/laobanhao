@@ -1,5 +1,5 @@
 /// <reference types="electron-vite/node" />
-import { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, session, shell } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, net, safeStorage, session, shell } from 'electron'
 import { autoUpdater } from 'electron-updater'
 import { updates } from './updater'
 import { randomUUID } from 'node:crypto'
@@ -14,6 +14,7 @@ import { allowedHelpPage, detectEngines, EngineError, runEngine } from './engine
 import { perform } from './tasks'
 import { freshSeed } from '../shared/wardrobe'
 import { cloudUrl, siteUrl } from '../shared/cloud'
+import { lineBase, lineClient } from './line'
 import { cloudClient } from './cloud'
 import { packStore, write } from './packs'
 
@@ -27,6 +28,7 @@ const store = cloud && packStore(root, cloud.hasAccount())
 let syncFailed = false
 let office: Office = { profile: null, members: [], furniture: [], tasks: [], drafts: [] }
 let win: BrowserWindow
+let line: ReturnType<typeof lineClient> | undefined
 let software: ReturnType<typeof updates>
 
 function requireValid(condition: unknown): asserts condition {
@@ -37,7 +39,7 @@ function clean(s: string) {
   return s.trim()
 }
 function view(): OfficeView {
-  return { ...officeView(), pricing: site && site + '/pricing/', currentVersion: app.getVersion(), update: software.read(office.profile?.language ?? 'zh-TW') }
+  return { ...officeView(), line: line?.view(), pricing: site && site + '/pricing/', currentVersion: app.getVersion(), update: software.read(office.profile?.language ?? 'zh-TW') }
 }
 function officeView(): OfficeView {
   if (!store) {
@@ -117,6 +119,10 @@ function key() {
   return safeStorage.decryptString(readFileSync(secret))
 }
 const actions: Omit<API, 'onChange'> = {
+  async line(action) {
+    requireValid(line && office.profile)
+    return line.action(action)
+  },
   async read() {
     return view()
   },
@@ -224,7 +230,9 @@ const actions: Omit<API, 'onChange'> = {
     item.desk = { x: tile.x, y: tile.y }
   },
   async copyDraft(id, body) {
-    requireValid(office.drafts.some(d => d.id === id) && typeof body === 'string' && body.trim())
+    const inbox = line?.view()
+    requireValid((office.drafts.some(d => d.id === id) || inbox?.items.some(i => i.id === id) ||
+      inbox?.sent.some(i => i.id === id)) && typeof body === 'string' && body.trim())
     clipboard.writeText(body)
   },
   async draft(id, body, status) {
@@ -339,13 +347,15 @@ app
         })
         return response === 1
       })
+    if (cloud) line = lineClient(root, safeStorage, cloud, base, lineBase(app.isPackaged), officeView, key, () => net.isOnline(), notify)
+    win.on('closed', () => line?.stop())
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     win.webContents.on('will-navigate', (event) => event.preventDefault())
     session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
     for (const [name, fn] of Object.entries(actions)) {
       ipcMain.handle(name, async (event, ...args) => {
         requireValid(event.senderFrame === win.webContents.mainFrame)
-        const mutates = !['read', 'checkUpdate', 'installUpdate', 'account', 'redeem', 'detect', 'openHelp', 'saveKey', 'submit', 'copyDraft'].includes(name)
+        const mutates = !['line', 'read', 'checkUpdate', 'installUpdate', 'account', 'redeem', 'detect', 'openHelp', 'saveKey', 'submit', 'copyDraft'].includes(name)
         const previous = mutates
           ? structuredClone({ profile: office.profile, members: office.members, furniture: office.furniture, drafts: office.drafts })
           : null

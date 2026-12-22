@@ -1152,3 +1152,34 @@ dialog:has(.teammate-form) footer { border-top: 1px solid var(--line) }
     padding: 18px 0 0;
   }
 }
+
+.line-connect { width: 100%; margin-bottom: 12px; color: var(--teal) }
+dialog.wide:has(> .line-setup) { width: min(980px, 94vw); max-height: 94dvh }
+.line-setup { display: grid; gap: 12px; overflow-wrap: anywhere }
+.line-setup ol { margin: 0; padding-left: 24px }
+.line-setup li::marker { font-weight: 700; color: var(--teal) }
+.line-setup li + li { margin-top: 12px }
+.line-setup li div, .line-step { display: flex; align-items: center; justify-content: space-between; gap: 16px }
+.line-setup li button, .line-step button { flex: none; padding-inline: 14px }
+.line-fields, .line-modes { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 16px }
+.line-fields label { margin: 0; align-content: end; min-width: 0 }
+.line-modes { padding-block: 14px; border-block: 1px solid var(--line) }
+.line-modes button { margin-bottom: 6px }
+.line-footer { padding-top: 14px; margin-top: 12px; border-top: 1px solid var(--line) }
+.line-footer .primary { margin-left: auto }
+.line-status { display: flex; gap: 8px; align-items: center; white-space: nowrap }
+.line-status strong { color: var(--teal); background: var(--mint); padding: 7px 12px; border-radius: 14px }
+.line-status [role=switch] { padding-inline: 10px }
+.line-status [role=switch]::before { content: ''; width: 24px; height: 14px; border-radius: 9px; background: radial-gradient(circle at 7px, white 4px, transparent 5px) var(--muted) }
+.line-status [aria-checked=true]::before { background: radial-gradient(circle at 17px, white 4px, transparent 5px) var(--orange) }
+.line-today { margin-top: 6px }
+.line-card label, .line-card small { margin: 12px 0 0 }
+.line-card textarea { resize: vertical }
+.line-card .actions { flex-wrap: wrap }
+.line-card .body { unicode-bidi: plaintext }
+aside:has(.line-today) .tabs button { font-size: 15px; padding-inline: 2px }
+@media (max-width: 1200px) {
+  header:has(.line-status) { padding-inline: 14px; gap: 10px }
+  header:has(.line-status) nav button { padding-inline: 9px }
+  header:has(.line-status) .languages { margin-left: 0 }
+}

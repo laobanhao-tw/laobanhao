@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { resolve } from 'node:path'
+import { access, answer, fakeLine, refund, refundDraft, routine, secret } from '../lineFake'
 import { expectClearFloor } from './geometry'
 
 const screenshots = process.env.npm_lifecycle_event === 'screenshots'
@@ -37,6 +38,8 @@ const packSummary = '果醬預訂回覆已寫好，請確認取貨時間再使�
 const busyJob = '幫我寫一段臨時休店公告。'
 
 test('use built-in AI, redeem points and a pack, and reopen with the updated pack', async () => {
+  test.setTimeout(120000)
+  const line = fakeLine(token)
   const dailyLimit = 3
   let freeLeftToday = dailyLimit
   let points = 0
@@ -62,6 +65,11 @@ test('use built-in AI, redeem points and a pack, and reopen with the updated pac
         accountsCreated++
         return send(201, { token, ...account() })
       }
+      let raw = ''
+      for await (const chunk of request) raw += chunk
+      if (request.url?.startsWith('/api/line/') || request.url?.startsWith('/v2/bot/') ||
+          (route === 'POST /api/work' && raw.includes('<quoted-conversation>')))
+        return line.handle(url, route, request.headers.authorization, raw, send)
       if (request.headers.authorization !== `Bearer ${token}`) return send(401, { error: 'bad_token' })
       if (route === 'GET /api/account') return send(200, account())
       if (route === `GET /api/packs/${pack.id}`) {
@@ -69,8 +77,6 @@ test('use built-in AI, redeem points and a pack, and reopen with the updated pac
         packDownloads.push(version)
         return send(200, { ...pack, version, templates: version === 1 ? [preorder] : [{ ...preorder, title: updatedTitle }] })
       }
-      let raw = ''
-      for await (const chunk of request) raw += chunk
       if (route === 'POST /api/redeem') {
         if (ownsPack || JSON.parse(raw).code !== code) return send(404, { error: 'bad_code' })
         ownsPack = true
@@ -129,7 +135,7 @@ test('use built-in AI, redeem points and a pack, and reopen with the updated pac
         ...(screenshots ? ['--force-device-scale-factor=2'] : []),
         '--user-data-dir=' + dir, resolve('.'),
       ],
-      env: { ...process.env, LAOBANHAO_CLOUD_URL: url, LAOBANHAO_SITE_URL: url },
+      env: { ...process.env, LAOBANHAO_CLOUD_URL: url, LAOBANHAO_SITE_URL: url, LAOBANHAO_LINE_API: url },
       timeout: 20000,
     })
     app.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()) })
@@ -155,7 +161,7 @@ test('use built-in AI, redeem points and a pack, and reopen with the updated pac
     await composer().fill(text)
     await button('交給助理').click()
   }
-  async function snap(name: 'points' | 'jobs') {
+  async function snap(name: 'points' | 'jobs' | 'line-connect' | 'line-inbox' | 'line-auto') {
     if (!screenshots) return
     expect(await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio, document.documentElement.lang]))
       .toEqual([1280, 800, 2, 'zh-TW'])
@@ -278,6 +284,103 @@ test('use built-in AI, redeem points and a pack, and reopen with the updated pac
     await button('設定').click()
     await balance(9)
     await expect(priority()).toBeChecked()
+    // The busy task stays on screen until the next one; show a healthy office from here on.
+    await button('取消').click()
+    await submit(preorder.prompt['zh-TW'])
+    await expect(page.locator('.composer')).toContainText(packSummary)
+    await button('設定').click()
+
+    const panel = page.getByRole('dialog', { name: '連接 LINE 官方帳號', exact: true })
+    const inPanel = (name: string) => panel.getByRole('button', { name, exact: true })
+    const closeSettings = async () => {
+      await inPanel('關閉').click()
+      await button('取消').click()
+    }
+    await button('連接 LINE 官方帳號').click()
+    await expect(inPanel('自動回覆')).toHaveAttribute('aria-pressed', 'true')
+    await snap('line-connect')
+    await inPanel('我來按傳送').click()
+    await panel.getByLabel('Channel secret', { exact: true }).fill(secret)
+    await panel.getByLabel('Channel access token (long-lived)', { exact: true }).fill(access)
+    await panel.getByLabel('店家網站（選填）').fill('https://haru.example')
+    line.active = false
+    await inPanel('連接並測試').click()
+    await expect(panel).toContainText('春日雜貨店 · @haru')
+    await expect(panel.getByRole('alert')).toContainText('Use webhook')
+    expect(line.endpoint).toBe(url + '/api/line/hook/' + 'x'.repeat(43))
+    await expect(inPanel('再試一次')).toBeEnabled()
+    line.active = true
+    await inPanel('再試一次').click()
+    await expect(inPanel('儲存')).toBeEnabled()
+    await closeSettings()
+    await expect(page.locator('header')).toContainText('LINE 已連線・等你按傳送')
+    const inbox = page.locator('aside')
+    const card = (message: string) => inbox.locator('.line-card').filter({ hasText: message })
+    line.enqueue([{ id: 'manual', text: routine }])
+    const manual = card(routine)
+    await expect(manual.getByLabel('草稿')).toHaveValue(answer, { timeout: 15000 })
+    await expect(manual).toContainText('小晴')
+    await expect(manual).toContainText('一分鐘內回覆，免費')
+    expect(line.sent).toHaveLength(0)
+    await snap('line-inbox')
+    const edited = '週六可以取貨，請問幾點方便？'
+    await manual.getByLabel('草稿').fill(edited)
+    await manual.getByRole('button', { name: '傳送', exact: true }).click()
+    await expect(manual).toHaveCount(0)
+    expect(line.sent).toEqual([expect.objectContaining({ route: 'reply', replyToken: 'reply-manual', text: edited })])
+    await button('已傳送').click()
+    await expect(card(routine)).toContainText(edited)
+    await expect(card(routine)).toContainText('免費回覆')
+    await button('待確認').click()
+    await button('設定').click()
+    await button('連接 LINE 官方帳號').click()
+    await inPanel('自動回覆').click()
+    await inPanel('儲存').click()
+    await expect(panel).toContainText('已儲存回覆設定')
+    await closeSettings()
+    await expect(page.locator('header')).toContainText('LINE 已連線・自動回覆中')
+    line.enqueue([{ id: 'auto', text: routine }, { id: 'refund', text: refund }])
+    line.enqueue([{ id: 'forged', text: '偽造訊息' }], true)
+    await expect(card(refund).getByLabel('草稿')).toHaveValue(refundDraft, { timeout: 15000 })
+    await expect(card(refund)).toContainText('會用掉 1 則官方帳號訊息額度（本月還剩 192 則）')
+    await expect.poll(() => line.sent.length).toBe(3)
+    expect(line.sent).toContainEqual(expect.objectContaining({ route: 'reply', replyToken: 'reply-auto', text: answer }))
+    expect(line.sent).toContainEqual(expect.objectContaining({ route: 'reply', replyToken: 'reply-refund',
+      text: '收到你的訊息了，這個問題我請負責人確認後盡快回覆你。' }))
+    expect(line.prompts).toHaveLength(3)
+    await expect.poll(() => line.rows.length).toBe(0)
+    expect(await page.evaluate(async () => (await window.office.read()).line?.dropped)).toBe(1)
+    await expect(inbox).not.toContainText('偽造訊息')
+    await button('已傳送').click()
+    await expect(card(routine).filter({ hasText: '自動' })).toContainText(answer)
+    await snap('line-auto')
+    await button('待確認').click()
+    line.exhausted = true
+    await card(refund).getByRole('button', { name: '傳送', exact: true }).click()
+    await expect(card(refund).getByRole('alert')).toContainText('本月的官方帳號訊息額度已用完')
+    expect(line.sent).toHaveLength(3)
+    line.exhausted = false
+    await page.getByRole('switch', { name: '暫停' }).click()
+    await expect(card(refund).getByRole('button', { name: '傳送', exact: true })).toBeDisabled()
+    await page.getByRole('switch', { name: '暫停' }).click()
+    await inbox.locator('.card', { hasText: freeDraft }).getByRole('button', { name: '核准', exact: true }).click()
+    await button('已核准').click()
+    await button('群發給 LINE 好友').click()
+    const sheet = page.getByRole('dialog', { name: '群發給 LINE 好友' })
+    await expect(sheet).toContainText(freeDraft)
+    await expect(sheet).toContainText('本月還剩 192 則')
+    await expect(sheet).toContainText('每位好友會用掉 1 則')
+    expect(line.sent).toHaveLength(3)
+    await sheet.getByRole('button', { name: '確認群發' }).click()
+    await expect(sheet).toHaveCount(0)
+    expect(line.sent.at(-1)).toMatchObject({ route: 'broadcast', text: freeDraft })
+    await button('設定').click()
+    await button('連接 LINE 官方帳號').click()
+    await inPanel('中斷連線').click()
+    await expect(panel).toHaveCount(0)
+    expect(line.deleted).toBe(true)
+    expect(line.endpoint).toBe('')
+    expect(await page.evaluate(async () => (await window.office.read()).line)).toBeUndefined()
   } finally {
     try {
       await app?.close()

@@ -19,6 +19,8 @@ export function remainingSeats(members: Member[], seats?: number) {
 }
 export const furnishings = ['plant', 'sofa', 'bookshelf', 'dispenser', 'whiteboard', 'rug'] as const
 export const helpPages = {
+  lineManager: 'https://manager.line.biz/',
+  lineDevelopers: 'https://developers.line.biz/console/',
   updates: 'https://github.com/laobanhao-tw/laobanhao/releases/latest',
   claude: 'https://claude.ai/download',
   chatgpt: 'https://openai.com/codex/',
@@ -97,8 +99,32 @@ export type UpdateState = {
   notes?: string[]
   percent?: number
 }
-export type OfficeView = Office & { pricing?: string; cloud?: CloudView; currentVersion?: string; update?: UpdateState }
+export type LineSettings = { automatic: boolean; holding: string; links: string[] }
+export type LineIssue = 'lineFailed' | 'lineCustomerLimit' | 'lineDailyLimit' | 'lineReconnect' | 'lineQuotaError' |
+  'lineNetwork' | 'lineOff' | 'linePaused' | 'lineInvalid' | 'lineChanged' | 'lineClear' | 'lineStorage'
+export type LineItem = {
+  id: string; name: string; memberId: string; message: string; draft: string
+  replyUntil: number; status: 'new' | 'dismissed'; error?: LineIssue; drafting?: boolean
+}
+export type LineSent = {
+  id: string; name: string; message: string; text: string; time: number
+  route: 'reply' | 'push' | 'broadcast'; automatic: boolean; holding: boolean
+}
+export type LineView = LineSettings & {
+  name: string; basicId: string; active: boolean; paused: boolean; dropped: number
+  left?: number | null; issue?: LineIssue; items: LineItem[]; sent: LineSent[]; today: number
+}
+export type LineAction =
+  | { type: 'connect'; secret: string; token: string; automatic: boolean; website: string }
+  | { type: 'retry' | 'disconnect' | 'quota' }
+  | { type: 'settings'; settings: LineSettings }
+  | { type: 'pause'; paused: boolean }
+  | { type: 'skip'; id: string; text: string }
+  | { type: 'send'; id: string; text: string; route: 'reply' | 'push' }
+  | { type: 'broadcast'; id: string; text: string }
+export type OfficeView = Office & { line?: LineView; pricing?: string; cloud?: CloudView; currentVersion?: string; update?: UpdateState }
 export type API = {
+  line(action: LineAction): Promise<LineIssue | undefined>
   account(): Promise<Account | Failure['kind']>
   redeem(code: string): Promise<Account | Failure['kind']>
   hireTeam(packId: string): Promise<void>

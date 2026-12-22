@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { API, OfficeView } from '../shared/model'
 
 const api: API = {
+  line: action => ipcRenderer.invoke('line', action),
   account: () => ipcRenderer.invoke('account'),
   redeem: (code) => ipcRenderer.invoke('redeem', code),
   hireTeam: (id) => ipcRenderer.invoke('hireTeam', id),

@@ -22,20 +22,28 @@ function account({ freeLeftToday, freeDailyLimit, points, packs, seats }: Accoun
 export function cloudClient(base: string, root: string, storage: Storage, request = fetch) {
   const file = join(root, 'cloud.bin')
   let seats: number | undefined
+  let relayOffset = 0
   let creating: Promise<{ token: string; initial: Account }> | undefined
 
-  async function call(path: string, body?: object, token?: string, retry = true): Promise<Reply> {
+  async function call(path: string, body?: object, token?: string, retry = true, remove = false): Promise<Reply> {
     const signal = AbortSignal.timeout(60_000)
     try {
       const url = new URL('/api/' + path, safeBase(base))
       const res = await request(url.href, {
-        method: body ? 'POST' : 'GET', redirect: 'error', signal,
+        method: remove ? 'DELETE' : body ? 'POST' : 'GET', redirect: 'error', signal,
         headers: {
           ...(body && { 'Content-Type': 'application/json' }),
           ...(token && { Authorization: 'Bearer ' + token }),
         },
         body: body && JSON.stringify(body),
       })
+      if (path.startsWith('line/')) {
+        const difference = Date.parse(res.headers.get('Date') ?? '') - Date.now()
+        // A corrected clock must clear an earlier difference.
+        if (Number.isFinite(difference)) relayOffset = Math.abs(difference) >= 2000 ? Math.max(-86400000, Math.min(86400000, difference)) : 0
+        if (res.status === 204) return {} as Reply
+      }
+      if (remove && res.status === 404) return {} as Reply
       const data = await res.json()
       if (res.ok) return data
       if (res.status === 401 && data.error === 'bad_token' && token) {
@@ -43,7 +51,7 @@ export function cloudClient(base: string, root: string, storage: Storage, reques
           rmSync(file)
           seats = undefined
         }
-        if (retry) return call(path, body, (await identity()).token, false)
+        if (retry) return call(path, body, (await identity()).token, false, remove)
       }
       if (data.error === 'no_allowance')
         throw new EngineError(data.reason === 'global' ? 'allowanceGlobal' : 'allowanceAccount')
@@ -80,6 +88,7 @@ export function cloudClient(base: string, root: string, storage: Storage, reques
   }
   return {
     get seats() { return seats },
+    get relayOffset() { return relayOffset },
     hasAccount: () => existsSync(file),
     async account() {
       const { token, initial } = await identity()
@@ -91,6 +100,9 @@ export function cloudClient(base: string, root: string, storage: Storage, reques
       const result = account(await call('redeem', { code }, (await identity()).token))
       seats = result.seats
       return result
+    },
+    async relay(path: string, body?: object, remove = false): Promise<unknown> {
+      return call('line/' + path, body, (await identity()).token, false, remove)
     },
     async work(prompt: string, usePoints = false): Promise<string> {
       if (prompt.length > 24000) throw new EngineError('tooLong')

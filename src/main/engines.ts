@@ -14,6 +14,7 @@ export function safeBase(value: string) {
 }
 
 export function allowedHelpPage(url: string, site = '') {
+  if (/^https:\/\/manager\.line\.biz\/account\/@[a-zA-Z0-9._-]+\/setting\/response$/.test(url)) return true
   if (Object.values(helpPages).includes(url) || url === 'https://chatgpt.com/codex') return true
   try {
     return !!site && safeBase(url).origin === safeBase(site).origin
