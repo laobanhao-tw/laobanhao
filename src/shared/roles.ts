@@ -26,7 +26,9 @@ export function validateRole(value: unknown): Role {
     (r.channel !== undefined && !filled(r.channel))
   )
     throw Error('Invalid role')
-  return r
+  const department = r.department === 'office' ? 'operations'
+    : r.department === 'shop' ? 'commerce' : r.department === 'social' ? 'support' : r.department
+  return department === r.department ? r : { ...r, department }
 }
 export const roles = Object.values(
   import.meta.glob('../../resources/roles/*.json', { eager: true, import: 'default' }),
@@ -42,12 +44,13 @@ export function role(id: string, packs?: { roles: Role[] }[]) {
 export const suggested: Record<Profile['businessKind'], string[]> = {
   retail: ['line', 'marketing', 'books'],
   online: ['orders', 'line', 'marketing'],
-  shopee: ['shopee', 'orders', 'line'],
-  restaurant: ['instagram', 'line', 'marketing'],
-  beauty: ['instagram', 'line', 'admin'],
-  tutoring: ['line', 'admin', 'facebook'],
+  shopee: ['shopee', 'line', 'campaign'],
+  restaurant: ['social', 'purchasing', 'line'],
+  beauty: ['instagram', 'followup', 'visual'],
+  tutoring: ['line', 'admin', 'study'],
   clinic: ['admin', 'line', 'books'],
-  studio: ['marketing', 'books', 'admin'],
-  services: ['line', 'admin', 'books'],
-  other: ['marketing', 'admin'],
+  studio: ['brand', 'proposal', 'billing'],
+  services: ['outreach', 'admin', 'billing'],
+  personal: ['planner', 'writer', 'study'],
+  other: ['marketing', 'admin', 'line'],
 }

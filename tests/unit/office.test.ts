@@ -3,7 +3,9 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { canPlace, firstFree, floorSize, free, visitPath } from '../../src/renderer/office/grid'
 import { features, freshSeed, Person } from '../../src/renderer/look/Person'
-import { engines, furnishings, kinds, shirts, type Member, type Office, type Task } from '../../src/shared/model'
+import { departments, isDepartment } from '../../src/shared/departments'
+import { channelLabel } from '../../src/shared/i18n'
+import { engines, freeSeats, furnishings, kinds, seatLimit, shirts, type Member, type Office, type Task } from '../../src/shared/model'
 import { role, roles, suggested, validateRole } from '../../src/shared/roles'
 import { EngineError } from '../../src/main/engines'
 import { demoPlan, getPlan, parsePlan, perform } from '../../src/main/tasks'
@@ -134,7 +136,10 @@ it('keeps matching, nonempty translations and interpolation fields', () => {
 })
 it('names all business kinds, furnishings and setup actions in both languages', () => {
   for (const kind of kinds) {
-    expect(suggested[kind].length).toBeGreaterThan(0)
+    expect(suggested[kind]).toHaveLength(freeSeats)
+    expect(new Set(suggested[kind]).size).toBe(freeSeats)
+    if (kind === 'personal') expect(suggested[kind]).toEqual(['planner', 'writer', 'study'])
+    else expect(new Set(suggested[kind].map(id => role(id).department)).size).toBeGreaterThanOrEqual(2)
     for (const id of suggested[kind]) expect(role(id).id).not.toBe('assistant')
   }
   for (const locale of [en, zh]) {
@@ -147,14 +152,54 @@ it('names all business kinds, furnishings and setup actions in both languages', 
     expect(Object.values(locale).join(' ')).not.toMatch(/終端機|命令列|\b(terminal|CLI|PATH|API)\b/i)
   }
 })
+it('uses the free allowance as a floor and counts only complete seats', () => {
+  expect(freeSeats).toBe(3)
+  for (const seats of [undefined, 0, 2, 3, 4.5, Infinity, NaN]) expect(seatLimit(seats)).toBe(3)
+  expect(seatLimit(4)).toBe(4)
+  expect(seatLimit(10)).toBe(10)
+})
+it('localizes stored channel names without changing brand names or custom channels', () => {
+  for (const [source, label] of [['LINE Official Account', 'LINE 官方帳號'], ['Facebook Page', 'Facebook 粉絲專頁'],
+    ['Shopee', '蝦皮購物'], ['WeChat', '微信'], ['Instagram', 'Instagram'], ['Custom', 'Custom']]) {
+    expect(channelLabel(source, 'zh-TW')).toBe(label)
+    expect(channelLabel(source, 'en')).toBe(source)
+  }
+})
+it('gives every department distinct artwork, an accessible accent and at least two teammates', () => {
+  const all = Object.values(departments)
+  expect(all).toHaveLength(9)
+  expect(new Set(all.map(d => d.color)).size).toBe(all.length)
+  expect(new Set(all.map(d => d.path)).size).toBe(all.length)
+  function luminance(hex: string) {
+    const [r, g, b] = hex.slice(1).match(/../g)!.map(pair => {
+      const c = parseInt(pair, 16) / 255
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  for (const [id, dept] of Object.entries(departments)) {
+    expect(roles.filter(r => r.department === id).length).toBeGreaterThanOrEqual(2)
+    expect((luminance('#fffbed') + 0.05) / (luminance(dept.color) + 0.05)).toBeGreaterThanOrEqual(4.5)
+    expect(dept.name.en && dept.name['zh-TW']).toBeTruthy()
+  }
+})
 it('loads all required roles and rejects incomplete languages in nested items', () => {
-  expect(roles.map((r) => r.id).sort()).toEqual(
-    'assistant line facebook instagram messenger threads x wechat whatsapp discord shopee orders marketing books admin'
-      .split(' ')
-      .sort(),
-  )
+  const original = 'assistant line facebook instagram messenger threads x wechat whatsapp discord shopee orders marketing books admin'.split(' ')
+  const added = 'campaign social seo ads outreach proposal followup billing report visual brand web automation it hr purchasing listing planner writer study travel money career'.split(' ')
+  expect(roles.map(r => r.id).sort()).toEqual([...original, ...added].sort())
+  for (const id of added) {
+    const instructions = role(id).instructions['zh-TW']
+    expect(instructions.match(/\p{Script=Han}/gu)!.length).toBeGreaterThanOrEqual(150)
+    expect(instructions.length).toBeLessThanOrEqual(300)
+    expect(instructions).toContain('待確認')
+    expect(instructions).toContain('草稿')
+  }
   for (const r of roles) {
     expect(validateRole(r)).toBe(r)
+    expect(JSON.stringify(r)).not.toContain('\u2014')
+    expect(isDepartment(r.department)).toBe(r.id !== 'assistant')
+    if (r.id !== 'assistant') expect(zh).toHaveProperty('desk_' + r.id)
+    if (r.department !== 'support') expect(zh).toHaveProperty('sample_' + r.id)
     for (const field of ['name', 'instructions', 'summary'])
       expect(() => validateRole({ ...r, [field]: { en: 'English' } })).toThrow()
     for (const field of ['does', 'wontDo'])
@@ -234,6 +279,12 @@ describe('delegation', () => {
     expect(task.status).toBe('problem')
     expect(at === 2 ? task.steps[0].failure : task.failure).toEqual({ engine: 'claude', kind })
     expect(office.drafts).toHaveLength(count)
+  })
+  it('routes personal demo requests to the suggested roles', () => {
+    const personal = suggested.personal.map(id => ({ ...team[1], roleId: id, id }))
+    for (const [text, id] of [['下週行程', 'planner'], ['幫我寫信', 'writer'], ['安排讀書進度', 'study']]) {
+      expect(JSON.parse(demoPlan(personal, text))).toEqual([{ to: id, instruction: text }])
+    }
   })
   it('routes channel work to the requested teammate', () => {
     expect(JSON.parse(demoPlan(team, 'LINE 回覆'))).toEqual([{ to: 'line', instruction: 'LINE 回覆' }])

@@ -23,8 +23,8 @@ export function validatePack(value: unknown, taken = roles): Pack {
       new Set(p.templates.map(t => t.id)).size !== p.templates.length)
     throw Error('Invalid pack')
   const ids = new Set<string>()
-  for (const item of p.roles) {
-    const { id } = validateRole(item)
+  const normalized = p.roles.map(validateRole)
+  for (const { id } of normalized) {
     if (!id.startsWith(p.id + '-') || !id.slice(p.id.length + 1).trim() || ids.has(id) || taken.some(r => r.id === id))
       throw Error('Invalid pack role')
     ids.add(id)
@@ -32,7 +32,7 @@ export function validatePack(value: unknown, taken = roles): Pack {
   if (p.suggested !== undefined && (!Array.isArray(p.suggested) ||
       !p.suggested.every(id => ids.has(id) || roles.some(r => r.id === id && id !== 'assistant'))))
     throw Error('Invalid suggested team')
-  return p
+  return { ...p, roles: normalized }
 }
 
 export function packStore(root: string, loadSaved = true) {

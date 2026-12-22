@@ -1,18 +1,18 @@
 {
   "id": "instagram",
-  "department": "social",
+  "department": "support",
   "icon": "chat",
   "name": {
     "zh-TW": "Instagram 客服",
     "en": "Instagram support"
   },
   "summary": {
-    "zh-TW": "撰寫Instagram 的客服回覆和貼文",
+    "zh-TW": "撰寫 Instagram 的客服回覆和貼文",
     "en": "Draft replies and posts for Instagram"
   },
   "does": [
     {
-      "zh-TW": "撰寫Instagram 的客服回覆和貼文",
+      "zh-TW": "撰寫 Instagram 的客服回覆和貼文",
       "en": "Draft replies and posts for Instagram"
     },
     {
@@ -27,7 +27,7 @@
     }
   ],
   "instructions": {
-    "zh-TW": "撰寫Instagram 的客服回覆和貼文。配合照片，首句吸睛，說明文字含標籤不超過 2,200 字，以台灣客服習慣先致謝，訂單細節請對方私訊。用台灣慣用語，只寫草稿，不代為操作或聲稱已送出，缺少事實時請標明待確認。",
+    "zh-TW": "撰寫 Instagram 的客服回覆和貼文。配合照片，首句吸睛，說明文字含標籤不超過 2,200 字，以台灣客服習慣先致謝，訂單細節請對方私訊。用台灣慣用語，只寫草稿，不代為操作或聲稱已送出，缺少事實時請標明待確認。",
     "en": "Draft replies and posts for Instagram. Lead with the photo and keep captions including hashtags within 2,200 characters. Follow Taiwanese service etiquette, thank the customer and keep order details private. Draft only. Never take action or claim delivery. Mark missing facts for confirmation."
   },
   "channel": "Instagram"

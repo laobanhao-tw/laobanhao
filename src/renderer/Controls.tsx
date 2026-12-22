@@ -9,7 +9,7 @@ import {
   type Language,
   type Look,
 } from '../shared/model'
-import { roles } from '../shared/roles'
+import { RolePicker } from './RolePicker'
 import { freshSeed, Person } from './look/Person'
 import { act, t, useOffice, report } from './state'
 
@@ -105,33 +105,15 @@ export function Appearance({ value, change }: { value: Look; change: (v: Look) =
   )
 }
 export function Identity({ value, change }: { value: Hire; change: (h: Hire) => void }) {
-  const lang = useOffice((s) => s.lang)
-  const packs = useOffice(s => s.data?.cloud?.packs)
   return (
     <>
+      {value.roleId !== 'assistant' && (
+        <RolePicker selected={[value.roleId]} change={roleId => change({ ...value, roleId })} />
+      )}
       <label>
         {t('name')}
         <input value={value.name} onChange={(e) => change({ ...value, name: e.target.value })} />
       </label>
-      {value.roleId !== 'assistant' && (
-        <label>
-          {t('role')}
-          <select value={value.roleId} onChange={(e) => change({ ...value, roleId: e.target.value })}>
-            {roles
-              .filter((r) => r.id !== 'assistant')
-              .map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name[lang]}
-                </option>
-              ))}
-            {packs?.map(p => (
-              <optgroup label={p.name[lang]} key={p.id}>
-                {p.roles.map(r => <option key={r.id} value={r.id}>{r.name[lang]}</option>)}
-              </optgroup>
-            ))}
-          </select>
-        </label>
-      )}
       <Appearance value={value.look} change={(look) => change({ ...value, look })} />
     </>
   )

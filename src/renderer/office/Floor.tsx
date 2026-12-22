@@ -2,6 +2,8 @@ import { Furniture, Wall } from './Furniture'
 import { useRef, useState, type ButtonHTMLAttributes, type PointerEvent } from 'react'
 import { canPlace, floorSize } from './grid'
 import { DeskArt } from './DeskArt'
+import { DepartmentIcon } from '../DepartmentIcon'
+import { departments, isDepartment } from '../../shared/departments'
 import { Teammate } from './Teammate'
 import { findRole } from '../../shared/roles'
 import { furnishings, type Decoration, type Member, type Task, type Tile } from '../../shared/model'
@@ -156,7 +158,9 @@ export function Floor({
             {target && <div className="target" style={cell(target)} />}
             {members.map((m, index) => {
               const s = status(m, task)
-              const job = findRole(m.roleId, packs)?.name[lang] ?? m.name
+              const role = findRole(m.roleId, packs)
+              const job = role?.name[lang] ?? m.name
+              const department = role && !m.isAssistant && isDepartment(role.department) ? role.department : undefined
               return (
                 <button
                   key={m.id}
@@ -170,13 +174,13 @@ export function Floor({
                     col: m.desk.x + 1,
                     row: m.desk.y + 1,
                   })}
-                  title={job}
+                  title={department ? departments[department].name[lang] + ' · ' + job : job}
                   onClick={() => {
                     if (!arrange) edit(m)
                   }}
                   {...movement(m)}
                 >
-                  <DeskArt front={m.isAssistant} working={s === 'working'}>
+                  <DeskArt department={department} front={m.isAssistant} working={s === 'working'}>
                     <Teammate
                       member={m}
                       index={index}
@@ -189,6 +193,7 @@ export function Floor({
                     />
                   </DeskArt>
                   <span className="plate">
+                    {department && <DepartmentIcon department={department} />}
                     <b>{m.name}</b>
                     <small className={s}>{t(s)}</small>
                   </span>

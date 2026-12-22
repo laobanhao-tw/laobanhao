@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { createRoot } from 'react-dom/client'
-import { helpPages, shirts, type Office, type Failure, type Draft, type Hire, type Member, type Profile } from '../shared/model'
+import { freeSeats, helpPages, remainingSeats, seatLimit, shirts, type OfficeView, type Office, type Failure, type Draft, type Hire, type Member, type Profile } from '../shared/model'
+import { findRole } from '../shared/roles'
+import { channelLabel } from '../shared/i18n'
 import { Jobs, Points, Problem } from './Cloud'
 import { Setup } from './Setup'
 import { Floor } from './office/Floor'
@@ -14,23 +16,28 @@ function Editor({ member, profile, close }: { member?: Member; profile: Profile 
   const [data, set] = useState<Hire>(() =>
     member ?? {
       name: '',
-      roleId: 'marketing',
+      roleId: '',
       engine: profile.defaultEngine,
       look: { seed: freshSeed(useOffice.getState().data!.members.map(m => m.look.seed)), shirt: shirts[1] },
     },
   )
+  const remaining = remainingSeats(office.members, office.cloud?.seats)
   const [available, ready] = useState(false)
   return (
     <Modal title={t(member ? 'edit' : 'hire')} close={close}>
-      {!member && office.cloud?.packs.map(pack => pack.businessKind && pack.suggested?.length ? (
-        <section className="suggestion" key={pack.id}>
-          <strong>{pack.name[profile.language]}</strong>
-          <button disabled={pack.suggested.every(id => office.members.some(m => m.roleId === id))}
-            onClick={async () => { if (await act(window.office.hireTeam(pack.id))) close() }}>
-            {t('packTeam')}
-          </button>
-        </section>
-      ) : null)}
+      {!member && office.cloud?.packs.map(pack => {
+        if (!pack.businessKind || !pack.suggested?.length) return null
+        const needed = new Set(pack.suggested.filter(id => !office.members.some(m => m.roleId === id))).size
+        return (
+          <section className="suggestion" key={pack.id}>
+            <strong>{pack.name[profile.language]}</strong>
+            <button disabled={!needed || needed > remaining}
+              onClick={async () => { if (await act(window.office.hireTeam(pack.id))) close() }}>
+              {t('packTeam')}
+            </button>
+          </section>
+        )
+      })}
       <Identity value={data} change={set} />
       <h3>{t('engine')}</h3>
       <Engines value={data.engine} change={(engine) => set({ ...data, engine })} ready={ready} />
@@ -38,7 +45,7 @@ function Editor({ member, profile, close }: { member?: Member; profile: Profile 
         <button onClick={close}>{t('cancel')}</button>
         <button
           className="primary"
-          disabled={!data.name.trim() || !available}
+          disabled={!data.name.trim() || !findRole(data.roleId, office.cloud?.packs) || !available}
           onClick={async () => {
             if (await act(window.office.member(data, member?.id))) close()
           }}
@@ -196,8 +203,9 @@ function DraftActions({ draft, body, close }: { draft: Draft; body: string; clos
 function DraftCard({ draft, member }: { draft: Draft; member: Member }) {
   const [open, show] = useState(false)
   const [body, edit] = useState(draft.body)
-  const title = draft.channel ?? draft.title
-  const help = draft.channel && <p className="hint">{t('paste', { channel: draft.channel })}</p>
+  const lang = useOffice(s => s.lang)
+  const title = draft.channel ? channelLabel(draft.channel, lang) : draft.title
+  const help = draft.channel && <p className="hint">{t('paste', { channel: title })}</p>
   return (
     <article className="card">
       <div className="row">
@@ -314,7 +322,35 @@ function Inbox({ data }: { data: Office }) {
     </aside>
   )
 }
-function Desktop({ data }: { data: Office }) {
+function FullOffice({ data, edit, close }: { data: OfficeView; edit: (m: Member) => void } & Close) {
+  const team = data.members.filter(m => !m.isAssistant)
+  const [id, select] = useState(team[0].id)
+  const limit = seatLimit(data.cloud?.seats)
+  return (
+    <Modal title={t('seatsFull')} close={close}>
+      <p>{t('freeOffice', { count: freeSeats })}</p>
+      {limit > freeSeats && <p>{t('currentSeats', { count: limit })}</p>}
+      <label className="swap">
+        {t('chooseMember')}
+        <select value={id} onChange={e => select(e.target.value)}>
+          {team.map(m => (
+            <option key={m.id} value={m.id}>
+              {m.name} · {findRole(m.roleId, data.cloud?.packs)?.name[data.profile!.language] ?? m.roleId}
+            </option>
+          ))}
+        </select>
+      </label>
+      {!data.pricing && <p>{t('noPricing')}</p>}
+      <footer>
+        <button disabled={!data.pricing} onClick={() => data.pricing && act(window.office.openHelp(data.pricing), 'openError')}>
+          {t('largerOffice')}
+        </button>
+        <button className="primary" onClick={() => edit(team.find(m => m.id === id)!)}>{t('swap')}</button>
+      </footer>
+    </Modal>
+  )
+}
+function Desktop({ data }: { data: OfficeView }) {
   const profile = data.profile!
   const [panel, set] = useState<'hire' | 'tasks' | 'settings' | Member>()
   const software = useOffice(s => s.data?.update)
@@ -323,6 +359,7 @@ function Desktop({ data }: { data: Office }) {
   const box = useRef<HTMLTextAreaElement>(null)
   const cloud = useOffice(s => s.data?.cloud)
   const task = data.tasks[0]
+  const full = remainingSeats(data.members, cloud?.seats) <= 0
   const busy = task?.status === 'working'
   const assistant = data.members.find((m) => m.isAssistant)!
   const close = () => set(undefined)
@@ -371,7 +408,7 @@ function Desktop({ data }: { data: Office }) {
                 ref={box}
                 rows={2}
                 aria-label={t('ask')}
-                placeholder={t('placeholder')}
+                placeholder={t(profile.businessKind === 'personal' ? 'personalPlaceholder' : 'placeholder')}
                 value={text}
                 onChange={(e) => write(e.target.value)}
               />
@@ -396,7 +433,8 @@ function Desktop({ data }: { data: Office }) {
       </div>
       {panel === 'settings' && <Settings profile={profile} close={close} />}
       {panel === 'tasks' && <History data={data} close={close} />}
-      {(panel === 'hire' || typeof panel === 'object') && (
+      {panel === 'hire' && full && <FullOffice data={data} edit={set} close={close} />}
+      {((panel === 'hire' && !full) || typeof panel === 'object') && (
         <Editor profile={profile} close={close} member={panel === 'hire' ? undefined : panel} />
       )}
     </>

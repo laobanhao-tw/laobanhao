@@ -46,6 +46,7 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   const next = () => button('下一步').click()
   async function drag(locator: Locator, x: number, y: number) {
+    await locator.scrollIntoViewIfNeeded()
     const grid = (await page!.locator('.tiles').boundingBox())!
     const pos = (await locator.boundingBox())!
     await page!.mouse.move(pos.x + pos.width / 2, pos.y + pos.height / 2)
@@ -54,7 +55,7 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
     await page!.mouse.up()
   }
   const snap = async (name: string) => {
-    if (screenshots && ['setup', 'office', 'assign', 'inbox'].includes(name)) {
+    if (screenshots && ['setup', 'departments', 'office', 'assign', 'inbox'].includes(name)) {
       expect(await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio, document.documentElement.lang]))
         .toEqual([1280, 800, 2, 'zh-TW'])
       const png = await page.screenshot({ path: 'docs/screenshots/' + name + '.png', scale: 'device' })
@@ -79,17 +80,28 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
     await page!.getByLabel('你的名字').fill('明美')
     await next()
     await page!.getByLabel('店名或公司名稱').fill('春日雜貨店')
-    await page!.getByLabel('經營類型').selectOption('shopee')
+    await page!.getByLabel('使用類型').selectOption('shopee')
     await next()
     await page!.getByLabel('名字', { exact: true }).fill('米米')
     await next()
     await expect(page!.getByRole('checkbox', { name: /蝦皮店長/ })).toBeChecked()
-    await expect(page!.getByRole('checkbox', { checked: true })).toHaveCount(3)
+    await expect(page!.locator('.chosen button')).toHaveCount(3)
+    await button('設計部').click()
+    const visual = page!.getByRole('checkbox', { name: /視覺設計/ })
+    await expect(visual).toBeDisabled()
+    await button('移除活動企劃').click()
+    await visual.check()
+    await expect(visual).toBeChecked()
+    await snap('departments')
+    await visual.uncheck()
+    await button('行銷部').click()
+    await page!.getByRole('checkbox', { name: /活動企劃/ }).check()
     await next()
     await expect(page!.getByRole('button', { name: /示範版/ })).toHaveAttribute('aria-pressed', 'true')
     await button('進入辦公室').click()
     const desks = () => page.locator('.desk')
     await expect(desks()).toHaveCount(4)
+    await expect(page!.locator('.desk .plate svg')).toHaveCount(3)
     await snap('office')
     expect(await page!.locator('.board').evaluate((e) => e.scrollHeight <= e.clientHeight)).toBe(true)
     expect(
@@ -147,7 +159,7 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
     await expect(page!.locator('.help li')).toHaveCount(4)
     await expect(button('登入 DeepSeek')).toBeVisible()
     await button('再檢查一次').click()
-    await expect(page!.getByRole('status').filter({ hasText: '還沒儲存密鑰' })).toBeVisible()
+    await expect(page!.locator('dialog .help').getByRole('status').filter({ hasText: '還沒儲存密鑰' })).toBeVisible()
     await snap('help')
     await button('取消').click()
     await page!.getByLabel('交代工作給助理').fill('請幫我整理週末新品上市的工作')
@@ -163,6 +175,8 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
     await expect(page!.locator('.card')).toHaveCount(2)
     await expect(assistant).toHaveAttribute('data-phase', 'seated')
     await expect.poll(() => position(assistant)).toEqual(start)
+    const lineCard = page!.locator('.card').filter({ has: page!.getByText('LINE 官方帳號', { exact: true }) })
+    await expect(lineCard.locator('.hint')).toHaveText('複製後，請自行貼到 LINE 官方帳號。')
     await snap('inbox')
     if (screenshots) return
     await button('查看或編輯').first().click()
@@ -183,8 +197,15 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
     await button('關閉').click()
     await button('聘請夥伴').click()
     const modal = page!.getByRole('dialog')
+    await expect(modal).toContainText('免費辦公室還能容納 3 位夥伴')
+    await expect(modal.getByRole('button', { name: '了解更大的辦公室' })).toBeVisible()
+    await expect(modal.getByRole('textbox')).toHaveCount(0)
+    await modal.getByLabel('想換哪一位夥伴？').selectOption({ index: 2 })
+    await button('換一位夥伴').click()
+    await expect(modal).toHaveAccessibleName('編輯夥伴')
+    await modal.getByRole('button', { name: '客服部' }).click()
+    await modal.getByRole('radio', { name: /Instagram 客服/ }).check()
     await modal.getByLabel('名字', { exact: true }).fill('小青')
-    await modal.getByLabel('工作內容').selectOption('instagram')
     const preview = modal.locator('.person')
     const old = await preview.getAttribute('data-seed')
     await button('產生另一個').click()
@@ -192,9 +213,8 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
     const seed = await preview.getAttribute('data-seed')
     await button('顏色 5').click()
     await expect(button('顏色 5')).toHaveAttribute('aria-pressed', 'true')
-    await modal.getByRole('button', { name: '聘請夥伴' }).click()
-    await expect(desks()).toHaveCount(5)
-    await expectClearFloor(page!)
+    await modal.getByRole('button', { name: '儲存', exact: true }).click()
+    await expect(desks()).toHaveCount(4)
     const hired = () => page.getByRole('button', { name: /小青/ })
     await expect(hired().locator('.person')).toHaveAttribute('data-seed', seed!)
     await button('調整座位').click()
@@ -203,7 +223,17 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
     await expect(hired()).toHaveAccessibleName(/第 2 列第 5 格/)
     await app!.close()
     app = undefined
+    // A pre-limit office may have more than three teammates. Reopen it intact.
+    const legacy = JSON.parse(readFileSync(file, 'utf8'))
+    legacy.members.push({ ...legacy.members[1], id: crypto.randomUUID(), name: '小彩', roleId: 'visual',
+      desk: { x: 2, y: 0 }, look: { shirt: shirts[1], seed: 83 } })
+    writeFileSync(file, JSON.stringify(legacy))
     await open()
+    await expect(desks()).toHaveCount(5)
+    await expectClearFloor(page!)
+    await button('聘請夥伴').click()
+    await expect(page!.getByRole('dialog', { name: '座位都坐滿了' })).toBeVisible()
+    await button('關閉').click()
     await expect(hired()).toHaveAccessibleName(/第 2 列第 5 格/)
     await expect(hired().locator('.person')).toHaveAttribute('data-shirt', shirts[4])
     await hired().press('ArrowUp')
@@ -214,6 +244,9 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
     await button('完成調整').click()
     await button('English').click()
     await expect(button('Hire')).toBeVisible()
+    await button('Approved').click()
+    await expect(page!.locator('.card .hint')).toHaveText('Copy, then paste into LINE Official Account.')
+    await button('New').click()
     await expect(page!.getByRole('heading', { name: 'Inbox' })).toBeVisible()
     await expect(page!.getByLabel('Tell your assistant')).toBeVisible()
     await expect(button('設定')).toHaveCount(0)
@@ -241,7 +274,7 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
       { mode: 0o700 })
     await app!.evaluate((_, path) => { process.env.PATH = path }, dir)
     await button('再檢查一次').click()
-    await expect(page!.getByRole('status').filter({ hasText: '已在這台電腦找到工具' })).toBeVisible()
+    await expect(page!.locator('dialog .help').getByRole('status').filter({ hasText: '已在這台電腦找到工具' })).toBeVisible()
     await button('取消').click()
     await page!.evaluate(async () => {
       const mira = (await window.office.read()).members.find((m) => m.name === 'Mira')!
@@ -255,6 +288,57 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
     await expect(alert).toContainText('Sign in to Claude on this computer')
     await button('Tasks').click()
     await expect(page!.locator('.history [role="alert"]')).toHaveText(await alert.innerText())
+  } finally {
+    await app?.close()
+    rmSync(dir, { recursive: true, force: true })
+    expect(errors).toEqual([])
+  }
+})
+
+test('starts a personal office, leaves one seat open and hires by department', async () => {
+  test.skip(screenshots)
+  mkdirSync('.cache', { recursive: true })
+  const dir = mkdtempSync(resolve('.cache', 'personal-test-'))
+  let app: ElectronApplication | undefined
+  const errors: string[] = []
+  try {
+    app = await _electron.launch({
+      args: [...(process.platform === 'linux' ? ['--no-sandbox'] : []), '--user-data-dir=' + dir, resolve('.')],
+      timeout: 20000,
+    })
+    const page = await app.firstWindow()
+    page.on('pageerror', error => errors.push(error.message))
+    page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
+    const button = (name: string) => page.getByRole('button', { name, exact: true })
+    const next = () => button('下一步').click()
+    await next()
+    await page.getByLabel('你的名字').fill('明美')
+    await next()
+    await page.getByLabel('使用類型').selectOption('personal')
+    await expect(page.getByLabel('辦公室名稱（選填）')).toHaveAttribute('placeholder', '明美 的辦公室')
+    await next()
+    await next()
+    await expect(button('個人助理')).toHaveAttribute('aria-pressed', 'true')
+    for (const name of ['行程管家', '寫信幫手', '學習教練']) {
+      await expect(page.getByRole('checkbox', { name: new RegExp(name) })).toBeChecked()
+    }
+    await button('移除學習教練').click()
+    await next()
+    await button('進入辦公室').click()
+    await expect(page.locator('.business')).toHaveText('明美 的辦公室')
+    await expect(page.locator('body')).not.toContainText(/店|顧客/)
+    await button('聘請夥伴').click()
+    const hire = page.getByRole('dialog', { name: '聘請夥伴' })
+    await hire.getByRole('button', { name: '工程部' }).click()
+    await hire.getByRole('radio', { name: /網站小幫手/ }).check()
+    await hire.getByLabel('名字', { exact: true }).fill('小程')
+    await hire.getByRole('button', { name: '聘請夥伴', exact: true }).click()
+    await expect(page.getByRole('button', { name: /網站小幫手.*小程/ })).toBeVisible()
+    await button('聘請夥伴').click()
+    await expect(page.getByRole('dialog', { name: '座位都坐滿了' })).toBeVisible()
+    const office = JSON.parse(readFileSync(resolve(dir, 'office.json'), 'utf8'))
+    expect(office.profile.businessKind).toBe('personal')
+    expect(office.members.map((m: { roleId: string }) => m.roleId)).toEqual(['assistant', 'planner', 'writer', 'web'])
   } finally {
     await app?.close()
     rmSync(dir, { recursive: true, force: true })

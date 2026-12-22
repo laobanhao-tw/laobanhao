@@ -10,10 +10,10 @@ type Reply = Account & { token?: string; text?: string }
 type Storage = Pick<SafeStorage, 'isEncryptionAvailable' | 'encryptString' | 'decryptString'>
 const tokenPattern = /^hbt_[A-Za-z0-9_-]{43}$/
 
-function account({ freeLeftToday, freeDailyLimit, points, packs }: Account): Account {
+function account({ freeLeftToday, freeDailyLimit, points, packs, seats }: Account): Account {
   if (![freeLeftToday, freeDailyLimit, points].every(n => Number.isSafeInteger(n) && n >= 0) ||
       !Array.isArray(packs)) throw new EngineError('engineProvider')
-  return { freeLeftToday, freeDailyLimit, points, packs: packs.map(({ id, version, name }) => {
+  return { ...(Number.isSafeInteger(seats) && { seats }), freeLeftToday, freeDailyLimit, points, packs: packs.map(({ id, version, name }) => {
     if (typeof id !== 'string' || !Number.isSafeInteger(version) || !bilingual(name)) throw new EngineError('engineProvider')
     return { id, version, name: { 'zh-TW': name['zh-TW'], en: name.en } }
   }) }
@@ -21,6 +21,7 @@ function account({ freeLeftToday, freeDailyLimit, points, packs }: Account): Acc
 
 export function cloudClient(base: string, root: string, storage: Storage, request = fetch) {
   const file = join(root, 'cloud.bin')
+  let seats: number | undefined
   let creating: Promise<{ token: string; initial: Account }> | undefined
 
   async function call(path: string, body?: object, token?: string, retry = true): Promise<Reply> {
@@ -38,7 +39,10 @@ export function cloudClient(base: string, root: string, storage: Storage, reques
       const data = await res.json()
       if (res.ok) return data
       if (res.status === 401 && data.error === 'bad_token' && token) {
-        if (existsSync(file) && readToken() === token) rmSync(file)
+        if (existsSync(file) && readToken() === token) {
+          rmSync(file)
+          seats = undefined
+        }
         if (retry) return call(path, body, (await identity()).token, false)
       }
       if (data.error === 'no_allowance')
@@ -65,6 +69,7 @@ export function cloudClient(base: string, root: string, storage: Storage, reques
     if (typeof data.token !== 'string' || !tokenPattern.test(data.token)) throw new EngineError('engineProvider')
     const initial = account(data)
     write(file, storage.encryptString(data.token))
+    seats = initial.seats
     return { token: data.token, initial }
   }
   async function identity(): Promise<{ token: string; initial?: Account }> {
@@ -74,18 +79,24 @@ export function cloudClient(base: string, root: string, storage: Storage, reques
     return creating ??= create().finally(() => { creating = undefined })
   }
   return {
+    get seats() { return seats },
     hasAccount: () => existsSync(file),
     async account() {
       const { token, initial } = await identity()
-      return initial ?? account(await call('account', undefined, token))
+      const result = initial ?? account(await call('account', undefined, token))
+      seats = result.seats
+      return result
     },
     async redeem(code: string) {
-      return account(await call('redeem', { code }, (await identity()).token))
+      const result = account(await call('redeem', { code }, (await identity()).token))
+      seats = result.seats
+      return result
     },
     async work(prompt: string, usePoints = false): Promise<string> {
       if (prompt.length > 24000) throw new EngineError('tooLong')
       const data = await call('work', { prompt, usePoints }, (await identity()).token)
       if (typeof data?.text !== 'string' || !data.text.trim()) throw new EngineError('engineEmpty')
+      if (Number.isSafeInteger(data.seats)) seats = data.seats
       return data.text.trim()
     },
     async pack(id: string): Promise<unknown> {

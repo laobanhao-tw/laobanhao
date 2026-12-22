@@ -6,7 +6,7 @@ import type { Key } from '../shared/i18n'
 import { act, t, useOffice } from './state'
 
 export function Buy({ packs = false }: { packs?: boolean }) {
-  const url = useOffice(s => s.data?.cloud?.pricing)
+  const url = useOffice(s => s.data?.pricing)
   return <button disabled={!url} onClick={() => url && act(window.office.openHelp(url), 'openError')}>
     {t(packs ? 'buyPacks' : 'buyPoints')}
   </button>
@@ -82,7 +82,8 @@ export function Jobs({ fill }: { fill: (text: string) => void }) {
   const { data, lang } = useOffice()
   const cloud = data?.cloud
   if (!cloud) return null
-  const groups = [{ id: '', name: t('jobs'), templates },
+  const jobs = data.profile?.businessKind === 'personal' ? templates.filter(job => job.id === 'weekly-list') : templates
+  const groups = [{ id: '', name: t('jobs'), templates: jobs },
     ...cloud.packs.filter(p => p.templates.length).map(p => ({ ...p, name: p.name[lang] }))]
   return (
     <div className="jobs">

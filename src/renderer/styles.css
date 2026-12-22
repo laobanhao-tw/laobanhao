@@ -128,7 +128,7 @@ time {
   font-size: 16px;
   display: block;
 }
-input:not([type='checkbox']),
+input:not([type='checkbox'], [type='radio']),
 select,
 textarea {
   display: block;
@@ -293,6 +293,7 @@ footer {
   justify-content: flex-end;
   padding-top: 24px;
 }
+.wizard:has(.departments) .options { margin-top: 10px }
 .wizard footer {
   justify-content: space-between;
 }
@@ -300,12 +301,33 @@ footer {
   margin-left: auto;
   padding: 11px 24px;
 }
+.departments, .chosen {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 16px;
+}
+.departments button, .chosen button.small {
+  max-width: 100%;
+  border-radius: 20px;
+  padding: 6px 10px;
+  gap: 5px;
+  font-size: 15px;
+}
+.departments span, .chosen span { overflow: hidden; text-overflow: ellipsis }
+.departments svg, .team input { flex: none }
+.chosen strong { font-size: 15px; color: var(--teal) }
+.chosen button.small { background: var(--mint); border-color: transparent }
+.team label:has(:disabled) { cursor: default; background: #f6f5ef }
+.team label:has(:enabled):hover { border-color: var(--teal) }
 .team label {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 10px;
+  overflow-wrap: anywhere;
   border: 1px solid var(--line);
-  padding: 12px;
+  padding: 8px 12px;
   border-radius: 12px;
   margin: 0 0 10px;
   cursor: pointer;
@@ -320,6 +342,7 @@ footer {
   background: #eaf5ef;
 }
 .team small {
+  font-size: 15px;
   font-weight: 400;
 }
 .appearance {
@@ -532,6 +555,19 @@ nav .languages {
   padding: 2px 3px 2px 9px;
   box-shadow: 0 2px 3px #6d492944;
   pointer-events: none;
+}
+.desk:not(.front) .plate {
+  gap: 2px;
+  padding-left: 4px;
+}
+.desk:not(.front) small {
+  padding-inline: 3px;
+  font-size: 14px;
+}
+.plate svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
 }
 .front::before {
   content: '';
@@ -794,6 +830,7 @@ dialog footer {
   padding-bottom: 20px;
   margin-bottom: -20px;
 }
+dialog .swap { margin-top: 20px }
 dialog h3 {
   margin: 18px 0 10px;
 }

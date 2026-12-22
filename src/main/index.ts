@@ -4,7 +4,7 @@ import { updates } from './updater'
 import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { engines, furnishings, kinds, legacyShirts, shirts, type API, type Engine, type Hire, type Office, type OfficeView, type Task } from '../shared/model'
+import { engines, furnishings, kinds, legacyShirts, remainingSeats, seatLimit, shirts, type API, type Engine, type Hire, type Office, type OfficeView, type Task } from '../shared/model'
 import { role } from '../shared/roles'
 import { translate } from '../shared/i18n'
 import { canPlace, firstFree, floorSize } from '../renderer/office/grid'
@@ -19,7 +19,7 @@ const root = app.getPath('userData')
 const file = join(root, 'office.json')
 const secret = join(root, 'deepseek.bin')
 const base = process.env.HUOBAN_CLOUD_URL ?? cloudUrl
-const site = base ? (process.env.HUOBAN_SITE_URL ?? siteUrl).replace(/\/+$/, '') : ''
+const site = (process.env.HUOBAN_SITE_URL ?? siteUrl).replace(/\/+$/, '')
 const cloud = base ? cloudClient(base, root, safeStorage) : undefined
 const store = cloud && packStore(root, cloud.hasAccount())
 let syncFailed = false
@@ -35,7 +35,7 @@ function clean(s: string) {
   return s.trim()
 }
 function view(): OfficeView {
-  return { ...officeView(), currentVersion: app.getVersion(), update: software.read(office.profile?.language ?? 'zh-TW') }
+  return { ...officeView(), pricing: site && site + '/pricing/', currentVersion: app.getVersion(), update: software.read(office.profile?.language ?? 'zh-TW') }
 }
 function officeView(): OfficeView {
   if (!store) {
@@ -49,7 +49,7 @@ function officeView(): OfficeView {
     }
   }
   return { ...office, cloud: { packs: store.packs, packError: store.failed || syncFailed,
-    pricing: site && site + '/pricing/' } }
+    seats: cloud?.seats } }
 }
 function notify() {
   if (!win.isDestroyed()) win.webContents.send('changed', view())
@@ -98,6 +98,7 @@ function corners(members: Office['members']) {
   })
 }
 function hire(h: Hire) {
+  requireValid(h.roleId === 'assistant' || remainingSeats(office.members, cloud?.seats) > 0)
   const desk = firstFree([...office.members, ...office.furniture], 'member')
   office.members.push({ ...h, desk, id: randomUUID(), isAssistant: h.roleId === 'assistant' })
 }
@@ -143,7 +144,7 @@ const actions: Omit<API, 'onChange'> = {
         kinds.includes(p.businessKind) &&
         enabled(p.defaultEngine) &&
         ['en', 'zh-TW'].includes(p.language) &&
-        Array.isArray(team),
+        Array.isArray(team) && team.length <= seatLimit(cloud?.seats) + 1,
     )
     const hires = team.map(h => validate(h))
     requireValid(hires[0]?.roleId === 'assistant' && !hires.slice(1).some((h) => h.roleId === 'assistant'))

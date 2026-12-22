@@ -1,8 +1,9 @@
 import type { Key } from '../shared/i18n'
 import { Furniture, Wall } from './office/Furniture'
 import { useState } from 'react'
-import { kinds, shirts, type Engine, type Hire, type Profile } from '../shared/model'
-import { roles, suggested } from '../shared/roles'
+import { kinds, seatLimit, shirts, type Engine, type Hire, type Profile } from '../shared/model'
+import { RolePicker } from './RolePicker'
+import { findRole, role, roles, suggested } from '../shared/roles'
 import { Logo, Languages, Identity, Engines } from './Controls'
 import { freshSeed, Person } from './look/Person'
 import { DeskArt } from './office/DeskArt'
@@ -50,12 +51,12 @@ function Preview({ assistant }: { assistant: Hire }) {
         </DeskArt>
       </div>
       <div className="show-b">
-        <DeskArt>
+        <DeskArt department="marketing">
           <Person seed={40} shirt={shirts[2]} />
         </DeskArt>
       </div>
       <div className="show-c">
-        <DeskArt>
+        <DeskArt department="commerce">
           <Person seed={15} shirt={shirts[3]} />
         </DeskArt>
       </div>
@@ -104,7 +105,11 @@ export function Setup() {
   const [defaultEngine, engine] = useState<Engine>(cloud ? 'builtin' : 'demo')
   const [available, ready] = useState(true)
   const [saving, setSaving] = useState(false)
-  const enabled = [true, ownerName.trim(), businessName.trim(), a.name.trim(), true, available][step]
+  const personal = businessKind === 'personal'
+  const fallback = personal ? t('defaultOffice', { name: ownerName.trim() }) : ''
+  const limit = seatLimit(cloud?.seats)
+  const validTeam = team.length <= limit && team.every(id => findRole(id, cloud?.packs))
+  const enabled = [true, ownerName.trim(), personal || businessName.trim(), a.name.trim(), validTeam, available && validTeam][step]
   async function advance() {
     if (step < 5) return go(step + 1)
     setSaving(true)
@@ -112,15 +117,16 @@ export function Setup() {
     const others = team.map((id, i) => {
       const seed = freshSeed(used, [40, 15, 11][i] ?? 40 + i * 29)
       used.push(seed)
+      const job = role(id, cloud?.packs)
       return {
-        name: t(('desk_' + id) as Key),
+        name: roles.includes(job) ? t(('desk_' + id) as Key) : job.name[language],
         roleId: id,
         engine: defaultEngine,
         look: { seed, shirt: shirts[(i + 2) % shirts.length] },
       }
     })
     await act(
-      window.office.setup({ ownerName, businessName, businessKind, language, defaultEngine }, [
+      window.office.setup({ ownerName, businessName: businessName.trim() || fallback, businessKind, language, defaultEngine }, [
         { ...a, engine: defaultEngine },
         ...others,
       ])
@@ -170,15 +176,12 @@ export function Setup() {
           {step === 2 && (
             <>
               <label>
-                {t('businessName')}
-                <input autoFocus value={businessName} onChange={(e) => company(e.target.value)} />
-              </label>
-              <label>
                 {t('businessKind')}
                 <select
                   value={businessKind}
                   onChange={(e) => {
                     const v = e.target.value as Profile['businessKind']
+                    if ((v === 'personal') !== personal) company('')
                     kind(v)
                     select(suggested[v])
                   }}
@@ -190,34 +193,16 @@ export function Setup() {
                   ))}
                 </select>
               </label>
+              <label>
+                {t(personal ? 'officeName' : 'businessName')}
+                <input autoFocus placeholder={fallback} value={businessName} onChange={(e) => company(e.target.value)} />
+              </label>
             </>
           )}
           {step === 3 && <Identity value={a} change={assistant} />}
           {step === 4 && (
-            <div className="team">
-              {roles
-                .filter((r) => r.id !== 'assistant')
-                .sort(
-                  (a, b) =>
-                    Number(suggested[businessKind].includes(b.id)) -
-                    Number(suggested[businessKind].includes(a.id))
-                )
-                .map((r) => (
-                  <label key={r.id}>
-                    <input
-                      type="checkbox"
-                      checked={team.includes(r.id)}
-                      onChange={(e) =>
-                        select(e.target.checked ? [...team, r.id] : team.filter((id) => id !== r.id))
-                      }
-                    />
-                    <span>
-                      {r.name[language]}
-                      <small>{r.summary[language]}</small>
-                    </span>
-                  </label>
-                ))}
-            </div>
+            <RolePicker selected={team} limit={limit} change={id => select(team.includes(id)
+              ? team.filter(item => item !== id) : [...team, id])} />
           )}
           {step === 5 && <Engines value={defaultEngine} change={engine} ready={ready} />}
         </div>

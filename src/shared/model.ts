@@ -1,7 +1,14 @@
 import type { Account, CloudView } from './cloud'
 
 export const engines = ['builtin', 'demo', 'claude', 'chatgpt', 'antigravity', 'deepseek'] as const
-export const kinds = ['retail', 'online', 'shopee', 'restaurant', 'beauty', 'tutoring', 'clinic', 'studio', 'services', 'other'] as const
+export const kinds = ['retail', 'online', 'shopee', 'restaurant', 'beauty', 'tutoring', 'clinic', 'studio', 'services', 'personal', 'other'] as const
+export const freeSeats = 3
+export function seatLimit(seats?: number) {
+  return seats !== undefined && Number.isSafeInteger(seats) ? Math.max(freeSeats, seats) : freeSeats
+}
+export function remainingSeats(members: Member[], seats?: number) {
+  return seatLimit(seats) - members.filter(m => !m.isAssistant).length
+}
 export const furnishings = ['plant', 'sofa', 'bookshelf', 'dispenser', 'whiteboard', 'rug'] as const
 export const helpPages = {
   updates: 'https://github.com/huoban-office/huoban-office/releases/latest',
@@ -77,7 +84,7 @@ export type UpdateState = {
   notes?: string[]
   percent?: number
 }
-export type OfficeView = Office & { cloud?: CloudView; currentVersion?: string; update?: UpdateState }
+export type OfficeView = Office & { pricing?: string; cloud?: CloudView; currentVersion?: string; update?: UpdateState }
 export type API = {
   account(): Promise<Account | Failure['kind']>
   redeem(code: string): Promise<Account | Failure['kind']>

@@ -9,7 +9,7 @@ import { expectClearFloor } from './geometry'
 const screenshots = process.env.npm_lifecycle_event === 'screenshots'
 const bilingual = (zh: string, en: string) => ({ 'zh-TW': zh, en })
 const shopRole = {
-  id: 'neighborhood-shop-counter', department: 'admin', icon: '🏪',
+  id: 'neighborhood-shop-counter', department: 'shop', icon: '🏪',
   name: bilingual('門市小幫手', 'Shop Assistant'),
   summary: bilingual('撰寫門市通知與商品預訂回覆。', 'Draft shop notices and replies to preorders.'),
   does: [bilingual('撰寫預訂回覆。', 'Draft preorder replies.')],
@@ -48,7 +48,7 @@ test('use built-in AI, redeem points and a pack, and reopen with the updated pac
   const packDownloads: number[] = []
   const errors: string[] = []
   const account = () => ({
-    freeLeftToday, freeDailyLimit: dailyLimit, points,
+    freeLeftToday, freeDailyLimit: dailyLimit, points, seats: ownsPack ? 4 : undefined,
     packs: ownsPack ? [{ id: pack.id, version, name: pack.name }] : [],
   })
   const server = createServer(async (request, response) => {
@@ -172,7 +172,7 @@ test('use built-in AI, redeem points and a pack, and reopen with the updated pac
     await page.getByLabel('你的名字').fill('明美')
     await next()
     await page.getByLabel('店名或公司名稱').fill('春日雜貨店')
-    await page.getByLabel('經營類型').selectOption('retail')
+    await page.getByLabel('使用類型').selectOption('retail')
     await next()
     await next()
     await next()
@@ -224,13 +224,21 @@ test('use built-in AI, redeem points and a pack, and reopen with the updated pac
     await button('聘請夥伴').click()
     const hire = page.getByRole('dialog', { name: '聘請夥伴' })
     await expect(hire.getByRole('button', { name: '用這個擴充包的建議團隊' })).toBeEnabled()
-    const roles = hire.getByRole('combobox', { name: '工作內容', exact: true })
-    await expect(roles.locator(`optgroup[label="${pack.name['zh-TW']}"] > option[value="${shopRole.id}"]`))
-      .toHaveText(shopRole.name['zh-TW'])
-    await roles.selectOption(shopRole.id)
+    await hire.getByRole('button', { name: pack.name['zh-TW'], exact: true }).click()
+    const role = hire.getByRole('radio', { name: /門市小幫手/ })
+    await expect(hire.getByText(shopRole.summary['zh-TW'])).toBeVisible()
+    await role.check()
     await hire.getByLabel('名字', { exact: true }).fill('小果')
     await hire.getByRole('button', { name: '聘請夥伴', exact: true }).click()
     await expect(page.getByRole('button', { name: /門市小幫手.*小果/ })).toBeVisible()
+
+    await expect(page.locator('.desk')).toHaveCount(5)
+    expect((await page.evaluate(() => window.office.read())).cloud?.seats).toBe(4)
+    await button('聘請夥伴').click()
+    const full = page.getByRole('dialog', { name: '座位都坐滿了' })
+    await expect(full.getByRole('button', { name: '了解更大的辦公室' })).toBeEnabled()
+    await expect(full).toContainText('你目前有 4 個夥伴座位')
+    await full.getByRole('button', { name: '關閉' }).click()
 
     const chip = page.locator('.jobs').getByRole('button', { name: preorder.title['zh-TW'], exact: true })
     await chip.click()

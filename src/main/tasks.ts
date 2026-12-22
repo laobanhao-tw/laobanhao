@@ -44,10 +44,22 @@ const keywords: Record<string, RegExp> = {
   facebook: /臉書|facebook/i,
   instagram: /instagram|\big\b/i,
   x: /\bx\b/i,
+  it: /\bIT\b|電腦|網路連線/,
+  planner: /行程|待辦|schedule|planner/i,
+  writer: /寫信|信件|郵件|email|letter/i,
+  study: /讀書|學習|複習|study|review/i,
+  travel: /旅遊|旅行|景點|trip|travel/i,
+  money: /記帳|收支|花費|expense|budget/i,
+  career: /履歷|求職|面試|résumé|resume|interview/i,
 }
 export function demoPlan(team: Member[], text: string) {
   const peers = team.filter((m) => !m.isAssistant)
-  const matches = peers.filter((m) => keywords[m.roleId]?.test(text) ?? text.toLowerCase().includes(m.roleId))
+  const words = text.toLowerCase().split(/[^a-z]+/)
+  const matches = peers.filter(m => {
+    const job = findRole(m.roleId)
+    return (job && text.includes(job.name['zh-TW'])) ||
+      (keywords[m.roleId]?.test(text) ?? words.includes(m.roleId))
+  })
   // ceiling: keep the introductory example to two drafts unless specific roles were requested.
   const selected = matches.length ? matches : peers.length ? peers.slice(0, 2) : team
   return JSON.stringify(selected.map((m) => ({ to: m.id, instruction: text })))
@@ -102,7 +114,7 @@ export async function perform(office: OfficeView, task: Task, ask: Ask, save: ()
     save()
     try {
       step.result = await ask(member, context(member) + '\n' + step.instruction, () => {
-        const key = job.department === 'social' ? 'sampleSocial' : (('sample_' + (roles.includes(job) ? job.id : 'assistant')) as Key)
+        const key = job.department === 'support' ? 'sampleSocial' : (('sample_' + (roles.includes(job) ? job.id : 'assistant')) as Key)
         return t(key, { business: p.businessName, subject: step.instruction, channel: job.channel ?? '' })
       })
       step.status = 'done'

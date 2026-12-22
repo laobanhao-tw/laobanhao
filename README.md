@@ -2,9 +2,9 @@
 
 ## 這是什麼
 
-開店忙不過來時，試著交代一句「幫我寫一篇週末新品上市的貼文」。助理會把工作分給適合的 AI 夥伴，寫好的草稿都收在右邊的「需要你看」。
+試著交代一句「幫我安排下週的讀書進度」或「幫我寫一篇週末新品上市的貼文」，專屬助理會把工作分給適合的 AI 夥伴，寫好的草稿都收在右邊的「需要你看」。
 
-你可以先改內容、核對價格和日期，再複製到店家的社群或賣場。**按「核准」只會把草稿移到「已核准」，發文、傳訊息都由你自己來。**
+你可以先改內容、核對細節，再複製到要使用的地方。**按「核准」只會把草稿移到「已核准」，發文、傳訊息都由你自己來。**
 
 想先看看怎麼用？選「示範版」就能試一輪，免申請帳號，也不用付費。
 
@@ -50,10 +50,26 @@
 
 ## 怎麼開始用
 
-1. 選「繁體中文」，填入你的名字、店名和經營類型。
-2. 幫助理取名、挑服裝顏色，想換造型就按「產生另一個」。接著勾選需要的夥伴，先選「示範版」，按「進入辦公室」。
+1. 選「繁體中文」，填入你的名字，再選使用類型。選「個人使用」時，辦公室名稱可以留白，例如你叫小安，預設名稱就是「小安 的辦公室」。
+2. 幫助理取名、挑服裝顏色，想換造型就按「產生另一個」。你可以保留推薦的夥伴，也可以先取消勾選，再選部門、挑夥伴。接著選「示範版」，按「進入辦公室」。
 3. 在左下方輸入「請幫我整理週末新品上市的工作」，按「交給助理」。
 4. 到「需要你看」點「查看或編輯」。改好後按「儲存」，確認內容再按「核准」。要用的時候，到「已核准」按「複製」，貼到要使用的地方。
+
+## 有哪些夥伴
+
+免費辦公室有一位專屬助理，另外可聘請 3 位夥伴。選「個人使用」時，會先幫你選好行程管家、寫信幫手和學習教練。
+
+| 部門 | 夥伴 |
+| --- | --- |
+| 客服部 | LINE 官方帳號 客服、Facebook 粉絲專頁 客服、Instagram 客服、Messenger 客服、Threads 客服、X 客服、微信 客服、WhatsApp 客服、Discord 客服 |
+| 行銷部 | 行銷文案、活動企劃、社群小編、部落格寫手、廣告文案 |
+| 業務部 | 業務開發、報價提案、客戶跟進 |
+| 電商部 | 蝦皮店長、網店訂單幫手、商品上架編輯 |
+| 財務部 | 記帳幫手、請款催款、營運報表 |
+| 設計部 | 視覺設計、品牌設計 |
+| 工程部 | 網站小幫手、自動化小幫手、IT 小幫手 |
+| 營運部 | 行政幫手、人資幫手、採購庫存 |
+| 個人助理 | 行程管家、寫信幫手、學習教練、旅遊規劃、記帳整理、履歷求職 |
 
 ## 可以用哪些 AI
 
@@ -65,7 +81,7 @@
 | Antigravity | 安裝後用 Google 帳號登入，這項功能還在測試中。 |
 | DeepSeek | 登入 DeepSeek，取得讓辦公室連線用的專用密鑰，貼回程式後點「加密儲存」。 |
 
-「設定」可以選新夥伴要用的 AI。想替現有夥伴更換 AI，點他的辦公桌就能改。使用示範版以外的服務時，服務商會收到商家資料和工作內容，也可能收費，請先確認費用，避免填入顧客個資。
+「設定」可以選新夥伴要用的 AI。想替現有夥伴更換 AI，點他的辦公桌就能改。使用示範版以外的服務時，服務商會收到辦公室資料和工作內容，也可能收費，請先確認費用，避免填入個資。
 
 ## 常見問題
 
@@ -91,7 +107,7 @@
 
 ## English
 
-Huoban Office is a desktop app for small businesses. Tell your assistant what you need, then review drafts in the Inbox. Approval only changes a draft’s status. You choose what to copy and send.
+Huoban Office is a desktop app for personal and small business tasks. The free office includes an assistant and up to three teammates. Tell your assistant what you need, then review drafts in the Inbox. Approval only changes a draft’s status. You choose what to copy and send.
 
 Download the installer from **Releases → Assets**. The installers are unsigned. Confirm the source before opening them.
 
@@ -104,7 +120,7 @@ The local `office.json` file contains readable business data and drafts. Close t
 
 ### Development
 
-Use Node.js 22 and a graphical desktop for Electron. The screenshot walk saves four Traditional Chinese views at 1280 × 800 with a scale factor of 2.
+Use Node.js 22 and a graphical desktop for Electron. The screenshot walk saves Traditional Chinese views in `docs/screenshots/`.
 
 ```sh
 npm ci

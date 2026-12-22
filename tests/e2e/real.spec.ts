@@ -17,7 +17,7 @@ test('a real engine plans, works and returns drafts', async () => {
     await page.getByLabel('你的名字').fill('明美')
     await next()
     await page.getByLabel('店名或公司名稱').fill('春日雜貨店')
-    await page.getByLabel('經營類型').selectOption('online')
+    await page.getByLabel('使用類型').selectOption('online')
     await next()
     await page.getByLabel('名字', { exact: true }).fill('米米')
     await next()

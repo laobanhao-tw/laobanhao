@@ -1,6 +1,6 @@
 {
   "id": "orders",
-  "department": "shop",
+  "department": "commerce",
   "icon": "box",
   "name": {
     "zh-TW": "網店訂單幫手",

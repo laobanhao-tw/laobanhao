@@ -203,3 +203,28 @@ it('downloads only newer owned versions and keeps the last good copy across fail
   await reopened.sync([], download)
   expect(reopened.packs).toEqual([])
 })
+
+it.each([['office', 'operations'], ['shop', 'commerce'], ['social', 'support']])(
+  'loads a legacy %s pack role in %s', (legacy, current) => {
+    const loaded = validatePack({ ...pack, roles: [{ ...member, department: legacy }] })
+    expect(loaded.roles[0].department).toBe(current)
+  },
+)
+it('reads seat grants from account creation, refresh, work and redemption', async () => {
+  const request = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ token, ...account, seats: 4 }))
+    .mockResolvedValueOnce(Response.json({ ...account, seats: 5 }))
+    .mockResolvedValueOnce(Response.json({ ...account, text: 'ok', seats: 6 }))
+    .mockResolvedValueOnce(Response.json({ ...account, seats: 7 }))
+    .mockResolvedValueOnce(Response.json({ ...account, seats: '12' }))
+  const client = cloudClient(base, root, storage, request)
+  expect(client.seats).toBeUndefined()
+  expect((await client.account()).seats).toBe(4)
+  expect(client.seats).toBe(4)
+  expect((await client.account()).seats).toBe(5)
+  await client.work('draft')
+  expect(client.seats).toBe(6)
+  expect((await client.redeem('code')).seats).toBe(7)
+  expect(client.seats).toBe(7)
+  expect((await client.account()).seats).toBeUndefined()
+  expect(client.seats).toBeUndefined()
+})
