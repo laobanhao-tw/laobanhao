@@ -21,18 +21,31 @@ jobs:
   build:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: test
+    # One finished Mac build is enough: the release job checks that it has one.
+    continue-on-error: ${{ matrix.platform == 'mac' }}
     strategy:
+      fail-fast: false
       matrix:
         include:
-          # macos-latest (macOS 26) jobs were never picked up on 2026-12-23 (3 of 4 tries).
+          # On 2026-12-23 GitHub's Apple-silicon Mac machines left the job waiting until it failed
+          # (macOS 26 and macOS 15, 4 of 5 tries), so the same arm64 app is also built on an Intel Mac.
           - runner: macos-15
             platform: mac
+            name: mac
+            files: |
+              dist/*.dmg
+              dist/*.zip
+              dist/latest-mac.yml
+          - runner: macos-15-intel
+            platform: mac
+            name: mac-on-intel
             files: |
               dist/*.dmg
               dist/*.zip
               dist/latest-mac.yml
           - runner: windows-latest
             platform: win
+            name: win
             files: |
               dist/*.exe
               dist/latest.yml
@@ -55,12 +68,12 @@ jobs:
           if [[ -z "$CSC_LINK" ]]; then
             unset CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
           fi
-          npm run dist:mac
+          npm run dist:mac -- --arm64
       - if: matrix.platform == 'win'
         run: npm run dist:win
       - uses: actions/upload-artifact@v7
         with:
-          name: installer-${{ matrix.platform }}
+          name: installer-${{ matrix.name }}
           path: |
             ${{ matrix.files }}
             dist/*.blockmap
@@ -68,6 +81,8 @@ jobs:
 
   release:
     needs: build
+    # Runs even when a Mac build did not finish; the file checks below decide.
+    if: always() && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -75,7 +90,6 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           pattern: installer-*
-          merge-multiple: true
           path: installers
       - env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -83,6 +97,11 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           cd installers
+          mac=installer-mac
+          [[ -s $mac/latest-mac.yml ]] || mac=installer-mac-on-intel
+          mkdir out
+          cp "$mac"/* installer-win/* out/
+          cd out
           for file in latest.yml latest-mac.yml *.dmg *.zip *.exe; do
             test -s "$file"
             if [[ "$file" != *.yml ]]; then test -s "$file.blockmap"; fi
