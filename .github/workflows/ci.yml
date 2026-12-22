@@ -24,7 +24,8 @@ jobs:
     strategy:
       matrix:
         include:
-          - runner: macos-latest
+          # macos-latest (macOS 26) jobs were never picked up on 2026-12-23 (3 of 4 tries).
+          - runner: macos-15
             platform: mac
             files: |
               dist/*.dmg
