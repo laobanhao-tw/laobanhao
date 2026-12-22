@@ -614,7 +614,6 @@ nav .languages {
 .chair { filter: drop-shadow(1px 3px 3px #85522329) }
 .desk-top { z-index: 3; height: 110%; bottom: 1% }
 .preview .desk-art > .person, .seated .sprite { height: 120%; bottom: 33% }
-.lit { filter: drop-shadow(0 0 5px #2fffff) }
 .actor { z-index: 2; transition-property: none }
 .actor:not(.seated) { z-index: 6; transition-property: transform; transition-timing-function: linear }
 .sprite {
@@ -650,6 +649,7 @@ nav .languages {
 @media (prefers-reduced-motion: no-preference) {
   .seated:not(.typing) .person { animation: breathe 2.9s ease-in-out infinite alternate }
   .desk:nth-child(odd) .person { animation-delay: -1.6s }
+  .screen-light { animation: screen-pulse 2.8s ease-in-out infinite alternate }
   .typing .arm { animation: type .27s ease-in-out infinite alternate }
   .typing .arm-1 { animation-delay: -.27s }
   .walking .leg { animation: step .36s steps(1) infinite }
@@ -659,6 +659,7 @@ nav .languages {
 @media (prefers-reduced-motion: reduce) {
   .actor { transition: none !important; transform: none !important }
 }
+@keyframes screen-pulse { from { opacity: .62 } to { opacity: 1 } }
 @keyframes breathe { to { transform: translateY(2.5%) } }
 @keyframes type { from { transform: translate(4px,-1px) } to { transform: translate(6px,-7px) } }
 @keyframes step { 0% { transform: translate(-3px,-5px) } 50% { transform: translate(3px,0) } }
@@ -1066,3 +1067,83 @@ dialog .x {
 .update-toast .primary { flex: 1 }
 .update-toast > button { width: 100% }
 .update-settings p { margin-top: 6px }
+
+dialog.wide:has(.teammate-form) {
+  width: min(1000px, 94vw);
+  padding-inline: clamp(12px, 3vw, 30px);
+}
+.teammate-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+  gap: 28px;
+}
+.teammate-settings > label:first-child,
+.teammate-work h3 {
+  margin-top: 0;
+}
+.teammate-settings .team {
+  max-height: 164px;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  padding: 4px;
+  margin: -4px -4px 12px;
+}
+.teammate-settings .appearance {
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.teammate-settings .swatches {
+  grid-template-columns: repeat(5, 40px);
+  gap: clamp(4px, 0.75vw, 8px);
+}
+.teammate-settings summary {
+  width: fit-content;
+  color: var(--teal);
+  cursor: pointer;
+  margin-bottom: 8px;
+}
+.teammate-settings summary:hover { text-decoration: underline }
+.teammate-work {
+  border-inline-start: 1px solid var(--line);
+  padding-inline-start: 28px;
+  overflow-wrap: anywhere;
+}
+.teammate-work ul { padding-inline-start: 22px; margin: 6px 0 14px }
+.teammate-work li + li { margin-top: 5px }
+.teammate-work h4 { margin: 0 }
+.teammate-work label { margin: 18px 0 8px }
+.teammate-work textarea {
+  display: block;
+  min-height: 120px;
+  max-height: 50vh;
+}
+.teammate-work .hint { margin: 6px 0 0 }
+.instructions-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 8px;
+  min-height: 40px;
+  color: var(--muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.custom-instructions { color: var(--teal) }
+.instructions-meta button { margin-inline-start: auto }
+.role-switch {
+  background: var(--mint);
+  padding: 12px;
+  border-radius: 12px;
+}
+.role-switch .actions { flex-wrap: wrap; gap: 8px; margin-top: 8px }
+dialog:has(.teammate-form) footer { border-top: 1px solid var(--line) }
+
+@media (max-width: 760px) {
+  .teammate-form { grid-template-columns: minmax(0, 1fr); gap: 20px }
+  .teammate-work {
+    border-inline-start: 0;
+    border-top: 1px solid var(--line);
+    padding: 18px 0 0;
+  }
+}

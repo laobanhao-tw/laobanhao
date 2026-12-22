@@ -98,7 +98,6 @@ export function Setup() {
   const [team, select] = useState(suggested[businessKind])
   const [a, assistant] = useState<Hire>({
     name: t('defaultName'),
-    engine: 'demo',
     roleId: 'assistant',
     look: { seed: 27, shirt: shirts[0] },
   })
@@ -121,13 +120,12 @@ export function Setup() {
       return {
         name: roles.includes(job) ? t(('desk_' + id) as Key) : job.name[language],
         roleId: id,
-        engine: defaultEngine,
         look: { seed, shirt: shirts[(i + 2) % shirts.length] },
       }
     })
     await act(
       window.office.setup({ ownerName, businessName: businessName.trim() || fallback, businessKind, language, defaultEngine }, [
-        { ...a, engine: defaultEngine },
+        a,
         ...others,
       ])
     )

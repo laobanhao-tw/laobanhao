@@ -44,7 +44,12 @@ export type Profile = {
 export type Look = { seed: number; shirt: string }
 export type Tile = { x: number; y: number }
 export type Decoration = { id: string; kind: (typeof furnishings)[number]; desk: Tile }
-export type Hire = { name: string; roleId: string; engine: Engine; look: Look }
+export const claudeModels = ['opus', 'sonnet', 'haiku'] as const
+export const instructionsLimit = 2000
+export const validModelName = (value: unknown): value is string =>
+  typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}$/.test(value)
+export const hasModelChoice = (engine: Engine) => engine !== 'builtin' && engine !== 'demo'
+export type Hire = { name: string; roleId: string; engine?: Engine; model?: string; instructions?: string; look: Look }
 export type Member = Hire & { id: string; isAssistant: boolean; desk: Tile }
 export type Status = 'working' | 'done' | 'problem'
 export type Failure = {

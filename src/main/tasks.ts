@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { translate, type Key } from '../shared/i18n'
 import { findRole, role, roles } from '../shared/roles'
 import { EngineError } from './engines'
-import type { Failure, Member, OfficeView, Task } from '../shared/model'
+import type { Engine, Failure, Member, OfficeView, Task } from '../shared/model'
 
 type Assignment = { to: string; instruction: string }
 export function parsePlan(raw: string, ids: string[]): Assignment[] {
@@ -35,6 +35,15 @@ export async function getPlan(ask: () => Promise<string>, ids: string[], assista
 }
 
 const keywords: Record<string, RegExp> = {
+  secretary: /寫信|信件|郵件|語音筆記|email|letter|voice notes/i,
+  aftersales: /退貨|換貨|送修|客訴|延遲到貨|refund|return|repair|complaint/i,
+  shipping: /庫存|包貨|交寄|inventory|packing|dispatch/i,
+  quality: /品管|quality review/i,
+  purchasing: /採購|供應商|supplier|purchasing/i,
+  director: /商機|業務計畫|pipeline|sales plan/i,
+  security: /資安|備份|可疑訊息|security|backup|phishing/i,
+  tax: /發票|報稅|invoice|tax records/i,
+  layout: /排版|價目表|layout|price list/i,
   marketing: /行銷|促銷|文案|活動|promotion|campaign|marketing/i,
   books: /帳|收支|費用|bookkeeping|expense/i,
   admin: /會議|待辦|meeting|to-do/i,
@@ -64,9 +73,10 @@ export function demoPlan(team: Member[], text: string) {
   const selected = matches.length ? matches : peers.length ? peers.slice(0, 2) : team
   return JSON.stringify(selected.map((m) => ({ to: m.id, instruction: text })))
 }
-type Ask = (member: Member, prompt: string, demo: () => string) => Promise<string>
+type WorkingMember = Member & { engine: Engine }
+type Ask = (member: WorkingMember, prompt: string, demo: () => string) => Promise<string>
 
-function failure(member: Member, error: unknown): Failure {
+function failure(member: WorkingMember, error: unknown): Failure {
   return { engine: member.engine, kind: error instanceof EngineError ? error.kind : 'engineProvider' }
 }
 
@@ -75,15 +85,20 @@ export async function perform(office: OfficeView, task: Task, ask: Ask, save: ()
   const lang = p.language
   const packs = office.cloud?.packs
   const team = office.members.filter(m => findRole(m.roleId, packs))
+    .map(m => ({ ...m, engine: m.engine ?? p.defaultEngine }))
   const boss = team.find((m) => m.isAssistant)!
   const t = (key: Key, vars = {}) => translate(lang, key, vars)
-  const context = (m: Member) =>
-    [
-      role(m.roleId, packs).instructions[lang],
+  const context = (m: Member) => {
+    const job = role(m.roleId, packs)
+    return [
+      m.instructions ?? job.instructions[lang],
+      lang === 'zh-TW' ? '必須遵守的工作限制：' : 'Required limits for this role:',
+      ...job.wontDo.map(limit => '- ' + limit[lang]),
       'Only return text. Do not use tools, post or send anything. Avoid em dashes and do not open with the owner’s name followed by a comma.',
       'Answer in ' + lang,
       JSON.stringify({ owner: p.ownerName, business: p.businessName, kind: p.businessKind }),
     ].join('\n')
+  }
   const plan = await getPlan(
     () =>
       ask(
@@ -114,7 +129,7 @@ export async function perform(office: OfficeView, task: Task, ask: Ask, save: ()
     save()
     try {
       step.result = await ask(member, context(member) + '\n' + step.instruction, () => {
-        const key = job.department === 'support' ? 'sampleSocial' : (('sample_' + (roles.includes(job) ? job.id : 'assistant')) as Key)
+        const key = job.channel && job.department === 'support' ? 'sampleSocial' : (('sample_' + (roles.includes(job) ? job.id : 'assistant')) as Key)
         return t(key, { business: p.businessName, subject: step.instruction, channel: job.channel ?? '' })
       })
       step.status = 'done'

@@ -6,7 +6,7 @@ import { features, freshSeed, Person } from '../../src/renderer/look/Person'
 import { departments, isDepartment } from '../../src/shared/departments'
 import { channelLabel } from '../../src/shared/i18n'
 import { engines, freeSeats, furnishings, kinds, seatLimit, shirts, type Member, type Office, type Task } from '../../src/shared/model'
-import { role, roles, suggested, validateRole } from '../../src/shared/roles'
+import { customInstructions, role, roles, suggested, validateRole } from '../../src/shared/roles'
 import { EngineError } from '../../src/main/engines'
 import { demoPlan, getPlan, parsePlan, perform } from '../../src/main/tasks'
 import en from '../../resources/locales/en.json'
@@ -138,7 +138,7 @@ it('names all business kinds, furnishings and setup actions in both languages', 
   for (const kind of kinds) {
     expect(suggested[kind]).toHaveLength(freeSeats)
     expect(new Set(suggested[kind]).size).toBe(freeSeats)
-    if (kind === 'personal') expect(suggested[kind]).toEqual(['planner', 'writer', 'study'])
+    if (kind === 'personal') expect(suggested[kind]).toEqual(['secretary', 'planner', 'study'])
     else expect(new Set(suggested[kind].map(id => role(id).department)).size).toBeGreaterThanOrEqual(2)
     for (const id of suggested[kind]) expect(role(id).id).not.toBe('assistant')
   }
@@ -165,7 +165,7 @@ it('localizes stored channel names without changing brand names or custom channe
     expect(channelLabel(source, 'en')).toBe(source)
   }
 })
-it('gives every department distinct artwork, an accessible accent and at least two teammates', () => {
+it('gives every department distinct artwork, an accessible accent and at least three teammates', () => {
   const all = Object.values(departments)
   expect(all).toHaveLength(9)
   expect(new Set(all.map(d => d.color)).size).toBe(all.length)
@@ -178,14 +178,14 @@ it('gives every department distinct artwork, an accessible accent and at least t
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
   }
   for (const [id, dept] of Object.entries(departments)) {
-    expect(roles.filter(r => r.department === id).length).toBeGreaterThanOrEqual(2)
+    expect(roles.filter(r => r.department === id).length).toBeGreaterThanOrEqual(3)
     expect((luminance('#fffbed') + 0.05) / (luminance(dept.color) + 0.05)).toBeGreaterThanOrEqual(4.5)
     expect(dept.name.en && dept.name['zh-TW']).toBeTruthy()
   }
 })
 it('loads all required roles and rejects incomplete languages in nested items', () => {
   const original = 'assistant line facebook instagram messenger threads x wechat whatsapp discord shopee orders marketing books admin'.split(' ')
-  const added = 'campaign social seo ads outreach proposal followup billing report visual brand web automation it hr purchasing listing planner writer study travel money career'.split(' ')
+  const added = 'campaign social seo ads outreach proposal followup billing report visual brand web automation it hr purchasing listing planner writer study travel money career secretary aftersales shipping quality director security tax layout'.split(' ')
   expect(roles.map(r => r.id).sort()).toEqual([...original, ...added].sort())
   for (const id of added) {
     const instructions = role(id).instructions['zh-TW']
@@ -199,12 +199,19 @@ it('loads all required roles and rejects incomplete languages in nested items', 
     expect(JSON.stringify(r)).not.toContain('\u2014')
     expect(isDepartment(r.department)).toBe(r.id !== 'assistant')
     if (r.id !== 'assistant') expect(zh).toHaveProperty('desk_' + r.id)
-    if (r.department !== 'support') expect(zh).toHaveProperty('sample_' + r.id)
+    if (r.department !== 'support' || !r.channel) expect(zh).toHaveProperty('sample_' + r.id)
     for (const field of ['name', 'instructions', 'summary'])
       expect(() => validateRole({ ...r, [field]: { en: 'English' } })).toThrow()
     for (const field of ['does', 'wontDo'])
       expect(() => validateRole({ ...r, [field]: [{ 'zh-TW': '文字', en: ' ' }] })).toThrow()
   }
+})
+it('omits the role default from member storage and validates custom text', () => {
+  const defaults = role('secretary').instructions['zh-TW']
+  expect(JSON.stringify({ instructions: customInstructions(defaults, defaults) })).toBe('{}')
+  expect(customInstructions('這是店內說明', defaults)).toBe('這是店內說明')
+  expect(() => customInstructions('字'.repeat(2001), defaults)).toThrow()
+  expect(() => customInstructions(123, defaults)).toThrow()
 })
 describe('delegation', () => {
   const assignment = { to: 'a', instruction: 'reply' }
@@ -280,9 +287,36 @@ describe('delegation', () => {
     expect(at === 2 ? task.steps[0].failure : task.failure).toEqual({ engine: 'claude', kind })
     expect(office.drafts).toHaveLength(count)
   })
+  it('sends custom work instructions followed by required limits to the selected engine', async () => {
+    const task: Task = { id: 't', text: '請整理發票', createdAt: '', steps: [], summary: '', status: 'working' }
+    const custom = '使用春日雜貨店的表頭，按月份整理。'
+    const job = role('tax')
+    const office: Office = {
+      members: [
+        { ...team[0], engine: undefined },
+        { ...team[1], id: 'tax', roleId: 'tax', engine: 'demo', instructions: custom },
+      ],
+      profile: { ownerName: 'Mei', businessName: 'Bloom', businessKind: 'retail', language: 'zh-TW', defaultEngine: 'claude' },
+      tasks: [task],
+      furniture: [],
+      drafts: [],
+    }
+    const calls: string[] = []
+    await perform(office, task, async (member, prompt, demo) => {
+      calls.push(member.engine)
+      if (member.roleId === 'tax') {
+        expect(prompt.startsWith(custom + '\n')).toBe(true)
+        expect(prompt).not.toContain(job.instructions['zh-TW'])
+        for (const limit of job.wontDo) expect(prompt.indexOf(limit['zh-TW'])).toBeGreaterThan(custom.length)
+      }
+      return demo()
+    }, () => {})
+    expect(calls).toEqual(['claude', 'demo', 'claude'])
+    expect(task.status).toBe('done')
+  })
   it('routes personal demo requests to the suggested roles', () => {
     const personal = suggested.personal.map(id => ({ ...team[1], roleId: id, id }))
-    for (const [text, id] of [['下週行程', 'planner'], ['幫我寫信', 'writer'], ['安排讀書進度', 'study']]) {
+    for (const [text, id] of [['下週行程', 'planner'], ['幫我寫信', 'secretary'], ['安排讀書進度', 'study']]) {
       expect(JSON.parse(demoPlan(personal, text))).toEqual([{ to: id, instruction: text }])
     }
   })

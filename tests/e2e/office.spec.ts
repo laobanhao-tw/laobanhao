@@ -2,6 +2,8 @@ import { _electron, expect, test, type ElectronApplication, type Locator, type P
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { expectClearFloor } from './geometry'
+import web from '../../resources/roles/web.json'
+import automation from '../../resources/roles/automation.json'
 import { legacyShirts, shirts } from '../../src/shared/model'
 
 const screenshots = process.env.npm_lifecycle_event === 'screenshots'
@@ -295,20 +297,32 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
   }
 })
 
-test('starts a personal office, leaves one seat open and hires by department', async () => {
-  test.skip(screenshots)
+test('hires a teammate with custom work instructions and reopens the saved form', async () => {
   mkdirSync('.cache', { recursive: true })
   const dir = mkdtempSync(resolve('.cache', 'personal-test-'))
   let app: ElectronApplication | undefined
   const errors: string[] = []
-  try {
+  async function open() {
     app = await _electron.launch({
-      args: [...(process.platform === 'linux' ? ['--no-sandbox'] : []), '--user-data-dir=' + dir, resolve('.')],
+      args: [
+        ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
+        ...(screenshots ? ['--force-device-scale-factor=2'] : []),
+        '--user-data-dir=' + dir, resolve('.'),
+      ],
       timeout: 20000,
     })
     const page = await app.firstWindow()
+    await app.evaluate(({ BrowserWindow }, capture) => {
+      const win = BrowserWindow.getAllWindows()[0]
+      if (capture) win.setContentSize(1280, 800)
+      else win.setSize(1100, 700)
+    }, screenshots)
     page.on('pageerror', error => errors.push(error.message))
     page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
+    return page
+  }
+  try {
+    let page = await open()
     const button = (name: string) => page.getByRole('button', { name, exact: true })
     const next = () => button('下一步').click()
     await next()
@@ -319,7 +333,7 @@ test('starts a personal office, leaves one seat open and hires by department', a
     await next()
     await next()
     await expect(button('個人助理')).toHaveAttribute('aria-pressed', 'true')
-    for (const name of ['行程管家', '寫信幫手', '學習教練']) {
+    for (const name of ['個人秘書', '行程管家', '學習教練']) {
       await expect(page.getByRole('checkbox', { name: new RegExp(name) })).toBeChecked()
     }
     await button('移除學習教練').click()
@@ -327,18 +341,83 @@ test('starts a personal office, leaves one seat open and hires by department', a
     await button('進入辦公室').click()
     await expect(page.locator('.business')).toHaveText('明美 的辦公室')
     await expect(page.locator('body')).not.toContainText(/店|顧客/)
+    if (!screenshots) await page.evaluate(() => window.office.settings('zh-TW', 'claude'))
     await button('聘請夥伴').click()
     const hire = page.getByRole('dialog', { name: '聘請夥伴' })
+    const instructions = hire.getByRole('textbox', { name: '工作說明' })
+    const webRole = hire.getByRole('radio', { name: /網站小幫手/ })
+    const automationRole = hire.getByRole('radio', { name: /自動化小幫手/ })
+    const save = hire.getByRole('button', { name: '聘請夥伴', exact: true })
     await hire.getByRole('button', { name: '工程部' }).click()
-    await hire.getByRole('radio', { name: /網站小幫手/ }).check()
+    await webRole.check()
     await hire.getByLabel('名字', { exact: true }).fill('小程')
-    await hire.getByRole('button', { name: '聘請夥伴', exact: true }).click()
-    await expect(page.getByRole('button', { name: /網站小幫手.*小程/ })).toBeVisible()
+    await expect(instructions).toHaveValue(web.instructions['zh-TW'])
+    if (screenshots) {
+      expect(await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio, document.documentElement.lang]))
+        .toEqual([1280, 800, 2, 'zh-TW'])
+      const png = await page.screenshot({ path: 'docs/screenshots/hire.png', scale: 'device' })
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([2560, 1600])
+      return
+    }
+
+    await automationRole.check()
+    await expect(instructions).toHaveValue(automation.instructions['zh-TW'])
+    const custom = '替我的網站寫草稿，請用簡單的台灣用語。'
+    await instructions.fill(custom)
+    const confirmation = hire.getByRole('group', { name: '換角色後，要保留你改過的工作說明嗎？' })
+    await webRole.click()
+    await expect(confirmation).toBeVisible()
+    await expect(save).toBeDisabled()
+    await confirmation.getByRole('button', { name: '保留我的修改' }).click()
+    await expect(webRole).toBeChecked()
+    await expect(instructions).toHaveValue(custom)
+    await automationRole.click()
+    await confirmation.getByRole('button', { name: '換成新角色的說明' }).click()
+    await expect(automationRole).toBeChecked()
+    await expect(instructions).toHaveValue(automation.instructions['zh-TW'])
+    await webRole.check()
+    const reset = hire.getByRole('button', { name: '恢復預設' })
+    await expect(reset).toHaveCount(0)
+    await instructions.fill(custom)
+    await expect(hire.getByText('已自訂', { exact: true })).toBeVisible()
+    await reset.click()
+    await expect(instructions).toHaveValue(web.instructions['zh-TW'])
+    await expect(reset).toHaveCount(0)
+    await instructions.fill(custom)
+    const ai = hire.getByRole('combobox', { name: '使用哪個 AI', exact: true })
+    await expect(ai).toHaveValue('')
+    await ai.selectOption({ label: '示範版' })
+    await expect(hire.getByText('進階', { exact: true })).toHaveCount(0)
+    await hire.evaluate(dialog => { dialog.scrollTop = 0 })
+    expect(await hire.evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth)).toBe(true)
+    await expect(save).toBeInViewport()
+    await save.click()
+    const teammate = () => page.getByRole('button', { name: /網站小幫手.*小程/ })
+    await expect(teammate()).toBeVisible()
     await button('聘請夥伴').click()
-    await expect(page.getByRole('dialog', { name: '座位都坐滿了' })).toBeVisible()
-    const office = JSON.parse(readFileSync(resolve(dir, 'office.json'), 'utf8'))
+    const full = page.getByRole('dialog', { name: '座位都坐滿了' })
+    await expect(full).toBeVisible()
+    const read = () => JSON.parse(readFileSync(resolve(dir, 'office.json'), 'utf8'))
+    const office = read()
     expect(office.profile.businessKind).toBe('personal')
-    expect(office.members.map((m: { roleId: string }) => m.roleId)).toEqual(['assistant', 'planner', 'writer', 'web'])
+    expect(office.profile.defaultEngine).toBe('claude')
+    expect(office.members.map((m: { roleId: string }) => m.roleId)).toEqual(['assistant', 'secretary', 'planner', 'web'])
+    expect(office.members[0]).not.toHaveProperty('engine')
+    expect(office.members.at(-1)).toMatchObject({ engine: 'demo', instructions: custom })
+
+    await app!.close()
+    app = undefined
+    page = await open()
+    await teammate().click()
+    const edit = page.getByRole('dialog', { name: '編輯夥伴' })
+    await expect(edit.getByRole('textbox', { name: '工作說明' })).toHaveValue(custom)
+    await expect(edit.getByRole('combobox', { name: '使用哪個 AI', exact: true })).toHaveValue('demo')
+    await edit.getByRole('button', { name: '恢復預設' }).click()
+    await edit.getByRole('combobox', { name: '使用哪個 AI', exact: true }).selectOption('')
+    await edit.getByRole('button', { name: '儲存' }).click()
+    await expect(edit).toHaveCount(0)
+    expect(read().members.at(-1)).not.toHaveProperty('instructions')
+    expect(read().members.at(-1)).not.toHaveProperty('engine')
   } finally {
     await app?.close()
     rmSync(dir, { recursive: true, force: true })

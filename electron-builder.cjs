@@ -12,5 +12,5 @@ module.exports = {
     target: ['dmg', 'zip'],
     ...(signedMac ? { hardenedRuntime: true, notarize: true, forceCodeSigning: true } : { identity: null }),
   },
-  win: { target: 'nsis', signAndEditExecutable: false },
+  win: { target: 'nsis', signExecutable: false },
 }

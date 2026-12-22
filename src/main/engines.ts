@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import { accessSync, constants, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { posix, win32 } from 'node:path'
-import { helpPages } from '../shared/model'
+import { helpPages, validModelName } from '../shared/model'
 import type { Availability, Engine, Failure } from '../shared/model'
 
 export function safeBase(value: string) {
@@ -32,6 +32,9 @@ export class EngineError extends Error {
   constructor(readonly kind: Failure['kind']) {
     super(kind)
   }
+}
+function statFile(file: string) {
+  return statSync(file, { throwIfNoEntry: false })?.isFile()
 }
 function executable(file: string) {
   try {
@@ -76,16 +79,39 @@ export function detectEngines(saved: boolean, find = toolSearch().find): Availab
   }
 }
 
-type Call = { prompt: string; cwd: string; demo: () => string; key: () => string; builtin?: () => Promise<string> }
+type Call = { model?: string; prompt: string; cwd: string; demo: () => string; key: () => string; builtin?: () => Promise<string> }
 function command(
   { binary, args }: (typeof commands)[keyof typeof commands],
-  { prompt, cwd }: Call,
+  { prompt, cwd, model }: Call,
   start: typeof spawn,
   tools: ReturnType<typeof toolSearch>,
 ) {
-  const file = tools.find(binary)
+  let file = tools.find(binary)
   if (!file) throw new EngineError('engineMissing')
-  const shim = tools.windows && file.endsWith('.cmd')
+  let shim = tools.windows && file.endsWith('.cmd')
+  if (model) {
+    const flags = ['--model', model]
+    args = binary === 'codex' ? [...args.slice(0, -1), ...flags, '-'] : [...flags, ...args]
+    if (shim) {
+      // Bypass the npm batch wrapper so model names are never interpreted by cmd.exe.
+      const modules = win32.join(win32.dirname(file), 'node_modules')
+      if (binary === 'claude') {
+        const current = win32.join(modules, '@anthropic-ai/claude-code/bin/claude.exe')
+        const legacy = win32.join(modules, '@anthropic-ai/claude-code/cli.js')
+        if (executable(current)) file = current
+        else if (statFile(legacy)) {
+          file = tools.find('node')
+          args = [legacy, ...args]
+        } else file = undefined
+      } else if (binary === 'codex') {
+        const script = win32.join(modules, '@openai/codex/bin/codex.js')
+        file = statFile(script) ? tools.find('node') : undefined
+        args = [script, ...args]
+      }
+      if (!file || !file.toLowerCase().endsWith('.exe')) throw new EngineError('engineMissing')
+      shim = false
+    }
+  }
   // /s strips the outer quotes, leaving the shim path quoted even when it contains spaces.
   const argv = shim ? ['/d', '/s', '/c', '""' + file + '" ' + args.join(' ') + '"'] : args
   return new Promise<string>((resolve, reject) => {
@@ -126,7 +152,7 @@ function command(
   })
 }
 
-export async function deepseek({ prompt, key }: Call, request = fetch): Promise<string> {
+export async function deepseek({ prompt, key, model }: Call, request = fetch): Promise<string> {
   const signal = AbortSignal.timeout(timeout)
   try {
     const res = await request('https://api.deepseek.com/chat/completions', {
@@ -134,7 +160,7 @@ export async function deepseek({ prompt, key }: Call, request = fetch): Promise<
       redirect: 'error',
       signal,
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key() },
-      body: JSON.stringify({ model: 'deepseek-chat', messages: [{ role: 'user', content: prompt }] }),
+      body: JSON.stringify({ model: model ?? 'deepseek-chat', messages: [{ role: 'user', content: prompt }] }),
     })
     if (res.status === 401 || res.status === 403) throw new EngineError('engineKey')
     if (!res.ok) throw new EngineError('engineProvider')
@@ -149,6 +175,7 @@ export async function deepseek({ prompt, key }: Call, request = fetch): Promise<
   }
 }
 export async function runEngine(id: Engine, call: Call, start = spawn, tools = toolSearch()): Promise<string> {
+  if (call.model !== undefined && !validModelName(call.model)) throw new EngineError('engineProvider')
   if (id === 'demo') {
     await new Promise((resolve) => setTimeout(resolve, 300))
     return call.demo()

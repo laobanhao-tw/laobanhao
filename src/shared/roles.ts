@@ -1,4 +1,10 @@
-import type { Language, Profile } from './model'
+import { instructionsLimit, type Language, type Profile } from './model'
+
+export function customInstructions(value: unknown, defaultText?: string) {
+  if (value === undefined) return
+  if (typeof value !== 'string' || value.length > instructionsLimit) throw Error('Invalid instructions')
+  return value === defaultText ? undefined : value
+}
 
 export type Text = Record<Language, string>
 export type Role = {
@@ -42,8 +48,8 @@ export function role(id: string, packs?: { roles: Role[] }[]) {
   return match
 }
 export const suggested: Record<Profile['businessKind'], string[]> = {
-  retail: ['line', 'marketing', 'books'],
-  online: ['orders', 'line', 'marketing'],
+  retail: ['line', 'aftersales', 'books'],
+  online: ['orders', 'line', 'aftersales'],
   shopee: ['shopee', 'line', 'campaign'],
   restaurant: ['social', 'purchasing', 'line'],
   beauty: ['instagram', 'followup', 'visual'],
@@ -51,6 +57,6 @@ export const suggested: Record<Profile['businessKind'], string[]> = {
   clinic: ['admin', 'line', 'books'],
   studio: ['brand', 'proposal', 'billing'],
   services: ['outreach', 'admin', 'billing'],
-  personal: ['planner', 'writer', 'study'],
+  personal: ['secretary', 'planner', 'study'],
   other: ['marketing', 'admin', 'line'],
 }

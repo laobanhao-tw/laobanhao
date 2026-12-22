@@ -1,11 +1,13 @@
+/// <reference types="electron-vite/node" />
 import { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, session, shell } from 'electron'
 import { autoUpdater } from 'electron-updater'
 import { updates } from './updater'
 import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { engines, furnishings, kinds, legacyShirts, remainingSeats, seatLimit, shirts, type API, type Engine, type Hire, type Office, type OfficeView, type Task } from '../shared/model'
-import { role } from '../shared/roles'
+import icon from '../../build/icon.png?asset'
+import { claudeModels, hasModelChoice, validModelName, engines, furnishings, kinds, legacyShirts, remainingSeats, seatLimit, shirts, type API, type Engine, type Hire, type Office, type OfficeView, type Task } from '../shared/model'
+import { customInstructions, findRole, role } from '../shared/roles'
 import { translate } from '../shared/i18n'
 import { canPlace, firstFree, floorSize } from '../renderer/office/grid'
 import { allowedHelpPage, detectEngines, EngineError, runEngine } from './engines'
@@ -61,16 +63,24 @@ function save() {
 function enabled(id: Engine) {
   return engines.includes(id) && (id !== 'builtin' || !!cloud)
 }
-function validate(h: Hire, saved = false): Hire {
+function validate(h: Hire, profile: Pick<NonNullable<Office['profile']>, 'language' | 'defaultEngine'>, saved = false): Hire {
   requireValid(
-    (saved ? engines.includes(h.engine) : enabled(h.engine)) && shirts.includes(h.look.shirt) && Number.isSafeInteger(h.look.seed),
+    (h.engine === undefined || (saved ? engines.includes(h.engine) : enabled(h.engine))) &&
+      shirts.includes(h.look.shirt) && Number.isSafeInteger(h.look.seed),
   )
+  const engine = h.engine ?? profile.defaultEngine
+  requireValid(h.model === undefined || (hasModelChoice(engine) && validModelName(h.model) &&
+    (engine !== 'claude' || claudeModels.some(model => h.model === model))))
+  // A saved teammate can outlive a damaged or temporarily unavailable pack.
+  const job = saved && h.roleId.includes('-') ? findRole(h.roleId, store?.packs) : role(h.roleId, store?.packs)
+  const instructions = customInstructions(h.instructions, saved ? undefined : job?.instructions[profile.language])
   return {
     name: clean(h.name),
-    // A saved teammate can outlive a damaged or temporarily unavailable pack.
-    roleId: saved && h.roleId.includes('-') ? clean(h.roleId) : role(h.roleId, store?.packs).id,
-    engine: h.engine,
+    roleId: job?.id ?? clean(h.roleId),
     look: { shirt: h.look.shirt, seed: h.look.seed },
+    ...(h.engine !== undefined && { engine: h.engine }),
+    ...(h.model !== undefined && { model: h.model }),
+    ...(instructions !== undefined && { instructions }),
   }
 }
 async function syncAccount(code?: string) {
@@ -123,7 +133,7 @@ const actions: Omit<API, 'onChange'> = {
     for (const roleId of pack.suggested) {
       if (office.members.some(m => m.roleId === roleId)) continue
       const job = role(roleId, store?.packs)
-      hire({ roleId, name: job.name[office.profile.language], engine: office.profile.defaultEngine,
+      hire({ roleId, name: job.name[office.profile.language],
         look: { shirt: shirts[office.members.length % shirts.length], seed: freshSeed(office.members.map(m => m.look.seed)) } })
     }
   },
@@ -146,7 +156,7 @@ const actions: Omit<API, 'onChange'> = {
         ['en', 'zh-TW'].includes(p.language) &&
         Array.isArray(team) && team.length <= seatLimit(cloud?.seats) + 1,
     )
-    const hires = team.map(h => validate(h))
+    const hires = team.map(h => validate(h, p))
     requireValid(hires[0]?.roleId === 'assistant' && !hires.slice(1).some((h) => h.roleId === 'assistant'))
     office.profile = {
       ownerName: clean(p.ownerName),
@@ -180,18 +190,23 @@ const actions: Omit<API, 'onChange'> = {
   async settings(language, engine, usePoints) {
     requireValid(office.profile && ['en', 'zh-TW'].includes(language) && enabled(engine))
     requireValid(usePoints === undefined || (cloud && typeof usePoints === 'boolean'))
+    if (office.profile.defaultEngine !== engine)
+      for (const member of office.members) if (member.engine === undefined) delete member.model
     office.profile = { ...office.profile, language, defaultEngine: engine, ...(usePoints !== undefined && { usePoints }) }
   },
   async member(data, id) {
-    const h = validate(data)
+    requireValid(office.profile)
+    const h = validate(data, office.profile)
     const i = office.members.findIndex((m) => m.id === id)
     requireValid(
-      office.profile &&
-        (id === undefined || i !== -1) &&
+      (id === undefined || i !== -1) &&
         (h.roleId === 'assistant') === !!office.members[i]?.isAssistant,
     )
     if (id === undefined) hire(h)
-    else office.members[i] = { ...office.members[i], ...h }
+    else {
+      const { desk, isAssistant } = office.members[i]
+      office.members[i] = { ...h, id, desk, isAssistant }
+    }
   },
   async addFurniture(kind) {
     requireValid(office.profile && furnishings.includes(kind))
@@ -242,11 +257,12 @@ const actions: Omit<API, 'onChange'> = {
       (member, prompt, demo) => {
         requireValid(/^[0-9a-f-]{36}$/.test(member.id))
         const cwd = join(root, 'workdir')
-        if (member.engine !== 'demo' && member.engine !== 'deepseek' && member.engine !== 'builtin') {
+        const engine = member.engine
+        if (engine !== 'demo' && engine !== 'deepseek' && engine !== 'builtin') {
           mkdirSync(cwd, { recursive: true, mode: 0o700 })
           requireValid(lstatSync(cwd).isDirectory() && readdirSync(cwd).length === 0)
         }
-        return runEngine(member.engine, { prompt, cwd, demo, key, builtin: cloud && (() => cloud.work(prompt, usePoints)) })
+        return runEngine(engine, { prompt, cwd, demo, key, model: member.model, builtin: cloud && (() => cloud.work(prompt, usePoints)) })
       },
       save,
     ).catch(() => {
@@ -269,7 +285,7 @@ app
       for (const member of data.members) {
         const old = legacyShirts.indexOf(member.look.shirt)
         if (old >= 0) member.look.shirt = shirts[old]
-        validate(member, true)
+        validate(member, data.profile, true)
       }
       if (data.furniture === undefined) data.furniture = corners(data.members)
       requireValid(Array.isArray(data.furniture))
@@ -290,7 +306,9 @@ app
       office = data
       write(file, JSON.stringify(office))
     }
+    app.dock?.setIcon(icon)
     win = new BrowserWindow({
+      icon,
       width: 1320,
       height: 860,
       minWidth: 1100,

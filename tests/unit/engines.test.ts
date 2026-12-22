@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import type { spawn } from 'node:child_process'
 import { expect, it, vi } from 'vitest'
+import { validModelName } from '../../src/shared/model'
 import { allowedHelpPage, deepseek, detectEngines, runEngine, toolSearch } from '../../src/main/engines'
 
 const call = { prompt: 'input $(foo) "a b"', cwd: '/app data/workdir', demo: () => 'example', key: () => 'fixture' }
@@ -144,4 +145,36 @@ it('allows only official setup pages', () => {
   for (const url of ['http://claude.ai/download', 'https://claude.ai.example.com/download',
     'https://claude.ai@evil.example/download', 'file:///tmp/a', 'javascript:alert(1)', 'https://example.org'])
     expect(allowedHelpPage(url)).toBe(false)
+})
+
+
+it('accepts only well-formed model names up to 64 characters', () => {
+  for (const value of ['opus', 'gpt-6.2-sol', 'deepseek/deepseek-v4.1-flash', 'a'.repeat(64)])
+    expect(validModelName(value)).toBe(true)
+  for (const value of ['a b', 'a"b', "a'b", 'a;b', '-a', 'a'.repeat(65), 'a\n', null])
+    expect(validModelName(value)).toBe(false)
+})
+
+it.each([
+  ['claude', 'opus', ['--model', 'opus', '-p', '--setting-sources', 'project']],
+  ['chatgpt', 'gpt-6.2-sol', ['exec', '--skip-git-repo-check', '--ignore-user-config', '-c',
+    'project_doc_max_bytes=0', '--model', 'gpt-6.2-sol', '-']],
+  ['antigravity', 'gemini-test', ['--model', 'gemini-test', '-p']],
+] as const)('passes %s a model as a separate argument', async (id, model, args) => {
+  const { child, start } = mockChild()
+  const result = runEngine(id, { ...call, model }, start, tools)
+  expect(start).toHaveBeenCalledWith(expect.any(String), args, expect.objectContaining({ shell: false }))
+  child.stdout.write('ok')
+  child.emit('close', 0)
+  await expect(result).resolves.toBe('ok')
+})
+
+it('passes a custom DeepSeek model in the JSON request', async () => {
+  const model = 'deepseek/deepseek-v4.1-flash'
+  const request = vi.fn(async (_url: unknown, init?: RequestInit) => {
+    expect(JSON.parse(String(init?.body)).model).toBe(model)
+    return Response.json({ choices: [{ message: { content: 'ok' } }] })
+  })
+  await expect(deepseek({ ...call, model }, request)).resolves.toBe('ok')
+  expect(request).toHaveBeenCalledOnce()
 })

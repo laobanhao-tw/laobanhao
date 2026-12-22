@@ -1,61 +1,17 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { createRoot } from 'react-dom/client'
-import { freeSeats, helpPages, remainingSeats, seatLimit, shirts, type OfficeView, type Office, type Failure, type Draft, type Hire, type Member, type Profile } from '../shared/model'
+import { freeSeats, helpPages, remainingSeats, seatLimit, shirts, type OfficeView, type Office, type Failure, type Draft, type Member, type Profile } from '../shared/model'
 import { findRole } from '../shared/roles'
 import { channelLabel } from '../shared/i18n'
 import { Jobs, Points, Problem } from './Cloud'
+import { Editor } from './Editor'
 import { Setup } from './Setup'
 import { Floor } from './office/Floor'
-import { freshSeed, Person } from './look/Person'
-import { Engines, Errors, Identity, Languages, Logo, Modal } from './Controls'
+import { Person } from './look/Person'
+import { Engines, Errors, Languages, Logo, Modal } from './Controls'
 import { act, report, t, update, useOffice } from './state'
 
 type Close = { close: () => void }
-function Editor({ member, profile, close }: { member?: Member; profile: Profile } & Close) {
-  const office = useOffice(s => s.data!)
-  const [data, set] = useState<Hire>(() =>
-    member ?? {
-      name: '',
-      roleId: '',
-      engine: profile.defaultEngine,
-      look: { seed: freshSeed(useOffice.getState().data!.members.map(m => m.look.seed)), shirt: shirts[1] },
-    },
-  )
-  const remaining = remainingSeats(office.members, office.cloud?.seats)
-  const [available, ready] = useState(false)
-  return (
-    <Modal title={t(member ? 'edit' : 'hire')} close={close}>
-      {!member && office.cloud?.packs.map(pack => {
-        if (!pack.businessKind || !pack.suggested?.length) return null
-        const needed = new Set(pack.suggested.filter(id => !office.members.some(m => m.roleId === id))).size
-        return (
-          <section className="suggestion" key={pack.id}>
-            <strong>{pack.name[profile.language]}</strong>
-            <button disabled={!needed || needed > remaining}
-              onClick={async () => { if (await act(window.office.hireTeam(pack.id))) close() }}>
-              {t('packTeam')}
-            </button>
-          </section>
-        )
-      })}
-      <Identity value={data} change={set} />
-      <h3>{t('engine')}</h3>
-      <Engines value={data.engine} change={(engine) => set({ ...data, engine })} ready={ready} />
-      <footer>
-        <button onClick={close}>{t('cancel')}</button>
-        <button
-          className="primary"
-          disabled={!data.name.trim() || !findRole(data.roleId, office.cloud?.packs) || !available}
-          onClick={async () => {
-            if (await act(window.office.member(data, member?.id))) close()
-          }}
-        >
-          {t(member ? 'save' : 'hire')}
-        </button>
-      </footer>
-    </Modal>
-  )
-}
 function SoftwareUpdate({ dismiss }: { dismiss?: () => void }) {
   const { currentVersion, update } = useOffice(s => s.data!)
   if (!update) return null
@@ -389,7 +345,7 @@ function Desktop({ data }: { data: OfficeView }) {
               <Person {...assistant.look} />
               <h3>{t('ask')}</h3>
               <small>
-                {assistant.name} · {t(cloud && assistant.engine === 'demo' ? 'play' : assistant.engine)}
+                {assistant.name} · {t((assistant.engine ?? profile.defaultEngine) === 'demo' && cloud ? 'play' : assistant.engine ?? profile.defaultEngine)}
               </small>
             </div>
             <div aria-live="polite">

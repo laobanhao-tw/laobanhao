@@ -1,0 +1,151 @@
+import { useEffect, useId, useState } from 'react'
+import {
+  claudeModels, engines, hasModelChoice, instructionsLimit, remainingSeats, shirts, validModelName,
+  type Availability, type Engine, type Hire, type Member, type Profile,
+} from '../shared/model'
+import { findRole } from '../shared/roles'
+import { Appearance, Modal } from './Controls'
+import { RolePicker } from './RolePicker'
+import { freshSeed } from './look/Person'
+import { act, t, useOffice } from './state'
+
+export function Editor({ member, profile, close }: { member?: Member; profile: Profile; close: () => void }) {
+  const office = useOffice(s => s.data!)
+  const [data, set] = useState<Hire>(() => member ?? {
+    name: '',
+    roleId: '',
+    look: { seed: freshSeed(office.members.map(m => m.look.seed)), shirt: shirts[1] },
+  })
+  const [available, setAvailable] = useState<Availability>()
+  const [nextRole, ask] = useState<string>()
+  const [saving, setSaving] = useState(false)
+  const noteId = useId()
+  const lang = profile.language
+  const job = findRole(data.roleId, office.cloud?.packs)
+  const engine = data.engine ?? profile.defaultEngine
+  const defaultText = job?.instructions[lang] ?? ''
+  const instructions = data.instructions ?? defaultText
+  const invalidModel = data.model !== undefined && !validModelName(data.model)
+  const remaining = remainingSeats(office.members, office.cloud?.seats)
+
+  useEffect(() => {
+    void act(window.office.detect().then(setAvailable), 'checkError')
+  }, [])
+
+  function changeRole(roleId: string) {
+    if (roleId === data.roleId || nextRole) return
+    if (data.instructions !== undefined) ask(roleId)
+    else set({ ...data, roleId })
+  }
+
+  return (
+    <Modal title={t(member ? 'edit' : 'hire')} close={close} wide>
+      {!member && office.cloud?.packs.map(pack => {
+        if (!pack.businessKind || !pack.suggested?.length) return null
+        const needed = new Set(pack.suggested.filter(id => !office.members.some(m => m.roleId === id))).size
+        return (
+          <section className="suggestion" key={pack.id}>
+            <strong>{pack.name[lang]}</strong>
+            <button disabled={!needed || needed > remaining}
+              onClick={async () => { if (await act(window.office.hireTeam(pack.id))) close() }}>
+              {t('packTeam')}
+            </button>
+          </section>
+        )
+      })}
+      <div className="teammate-form">
+        <div className="teammate-settings">
+          <label>
+            {t('name')}
+            <input value={data.name} onChange={e => set({ ...data, name: e.target.value })} />
+          </label>
+          {!member?.isAssistant && <RolePicker selected={[data.roleId]} change={changeRole} />}
+          <Appearance value={data.look} change={look => set({ ...data, look })} />
+          <label>
+            {t('teammateAI')}
+            <select value={data.engine ?? ''} onChange={e => set({
+              ...data, engine: (e.target.value || undefined) as Engine | undefined, model: undefined,
+            })}>
+              <option value="">{t('inheritAI')}</option>
+              {engines.filter(id => id === 'demo' || available?.[id] || id === data.engine).map(id =>
+                <option key={id} value={id} disabled={id !== 'demo' && !available?.[id]}>{t(id)}</option>
+              )}
+            </select>
+          </label>
+          {hasModelChoice(engine) && (
+            <details>
+              <summary>{t('advanced')}</summary>
+              <label>
+                {t('modelName')}
+                {engine === 'claude' ? (
+                  <select value={data.model ?? ''} onChange={e => set({ ...data, model: e.target.value || undefined })}>
+                    <option value="">{t('autoModel')}</option>
+                    {claudeModels.map(model => <option value={model} key={model}>{model[0].toUpperCase() + model.slice(1)}</option>)}
+                  </select>
+                ) : (
+                  <input value={data.model ?? ''} placeholder={t('autoModel')} maxLength={64}
+                    aria-invalid={invalidModel}
+                    onChange={e => set({ ...data, model: e.target.value || undefined })} />
+                )}
+              </label>
+              {invalidModel && <p role="alert">{t('invalidModel')}</p>}
+            </details>
+          )}
+        </div>
+        <section className="teammate-work">
+          <h3>{t('teammateWork')}</h3>
+          {job ? (
+            <>
+              <p>{job.summary[lang]}</p>
+              <ul>{job.does.map(item => <li key={item[lang]}>{item[lang]}</li>)}</ul>
+              <h4>{t('roleLimits')}</h4>
+              <ul>{job.wontDo.map(item => <li key={item[lang]}>{item[lang]}</li>)}</ul>
+              {nextRole && (
+                <div className="role-switch" role="group" aria-label={t('switchInstructions')}>
+                  <p>{t('switchInstructions')}</p>
+                  <div className="actions">
+                    <button autoFocus onClick={() => {
+                      set({ ...data, roleId: nextRole })
+                      ask(undefined)
+                    }}>{t('keepInstructions')}</button>
+                    <button onClick={() => {
+                      set({ ...data, roleId: nextRole, instructions: undefined })
+                      ask(undefined)
+                    }}>{t('replaceInstructions')}</button>
+                  </div>
+                </div>
+              )}
+              <label htmlFor={noteId}>{t('workInstructions')}</label>
+              <textarea id={noteId} value={instructions} maxLength={instructionsLimit} rows={7}
+                aria-describedby={noteId + '-help'}
+                onChange={e => set({ ...data, instructions: e.target.value === defaultText ? undefined : e.target.value })} />
+              <p className="hint" id={noteId + '-help'}>{t('instructionsHelp')}</p>
+              <div className="instructions-meta">
+                <span>{instructions.length.toLocaleString(lang)} / {instructionsLimit.toLocaleString(lang)}</span>
+                {data.instructions !== undefined && (
+                  <>
+                    <span className="custom-instructions">{t('customInstructions')}</span>
+                    <button className="small" onClick={() => set({ ...data, instructions: undefined })}>
+                      {t('resetInstructions')}
+                    </button>
+                  </>
+                )}
+              </div>
+            </>
+          ) : <p className="hint">{t('pickWork')}</p>}
+        </section>
+      </div>
+      <footer>
+        <button onClick={close}>{t('cancel')}</button>
+        <button className="primary" disabled={!data.name.trim() || !job || !!nextRole || invalidModel || saving}
+          onClick={async () => {
+            setSaving(true)
+            if (await act(window.office.member(data, member?.id))) close()
+            else setSaving(false)
+          }}>
+          {t(member ? 'save' : 'hire')}
+        </button>
+      </footer>
+    </Modal>
+  )
+}
