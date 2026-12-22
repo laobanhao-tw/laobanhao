@@ -1,20 +1,20 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { createRoot } from 'react-dom/client'
 import { shirts, type Office, type Failure, type Draft, type Hire, type Member, type Profile } from '../shared/model'
 import { Setup } from './Setup'
 import { Floor } from './office/Floor'
-import { Person } from './look/Person'
+import { freshSeed, Person } from './look/Person'
 import { Engines, Errors, Identity, Languages, Logo, Modal } from './Controls'
 import { act, report, t, update, useOffice } from './state'
 
 type Close = { close: () => void }
 function Editor({ member, profile, close }: { member?: Member; profile: Profile } & Close) {
-  const [data, set] = useState<Hire>(
+  const [data, set] = useState<Hire>(() =>
     member ?? {
       name: '',
       roleId: 'marketing',
       engine: profile.defaultEngine,
-      look: { seed: Math.floor(Math.random() * 1e8), shirt: shirts[1] },
+      look: { seed: freshSeed(useOffice.getState().data!.members.map(m => m.look.seed)), shirt: shirts[1] },
     },
   )
   const [available, ready] = useState(false)
@@ -171,11 +171,29 @@ function DraftCard({ draft, member }: { draft: Draft; member: Member }) {
 }
 function Inbox({ data }: { data: Office }) {
   const [tab, select] = useState<Draft['status']>('new')
+  const approved = data.drafts.filter(d => d.status === 'approved').length
+  const [previous, remember] = useState(approved)
+  useEffect(() => {
+    if (approved === previous) return
+    const timer = setTimeout(() => remember(approved), 900)
+    return () => clearTimeout(timer)
+  }, [approved, previous])
   const latest = data.tasks[0]
   const failures = latest?.failure ? [latest.failure] : latest?.steps.flatMap((s) => s.failure ?? []) ?? []
   const visible = data.drafts.filter((d) => d.status === tab)
   return (
     <aside>
+      {approved > previous && (
+        <div key={approved} className="confetti" aria-hidden="true">
+          {Array.from({ length: 24 }, (_, i) => (
+            <i key={i} style={{
+              background: shirts[i % shirts.length],
+              '--dx': Math.cos(i * 2.4) * (94 + i * 4) + 'px',
+              '--dy': Math.sin(i * 2.4) * (80 + i * 4) - 35 + 'px',
+            } as CSSProperties} />
+          ))}
+        </div>
+      )}
       <div className="row">
         <h2>{t('inbox')}</h2>
         <b className="count">{data.drafts.filter((d) => d.status === 'new').length}</b>

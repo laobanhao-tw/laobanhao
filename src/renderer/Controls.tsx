@@ -10,7 +10,7 @@ import {
   type Look,
 } from '../shared/model'
 import { roles } from '../shared/roles'
-import { Person } from './look/Person'
+import { freshSeed, Person } from './look/Person'
 import { act, t, useOffice, report } from './state'
 
 export function Logo() {
@@ -78,6 +78,7 @@ export function Languages({ value, change }: { value: Language; change: (l: Lang
   )
 }
 export function Appearance({ value, change }: { value: Look; change: (v: Look) => void }) {
+  const members = useOffice(s => s.data?.members ?? [])
   return (
     <div className="appearance">
       <div className="portrait">
@@ -96,7 +97,7 @@ export function Appearance({ value, change }: { value: Look; change: (v: Look) =
             />
           ))}
         </div>
-        <button className="small" onClick={() => change({ ...value, seed: value.seed + 1 })}>
+        <button className="small" onClick={() => change({ ...value, seed: freshSeed([value.seed, ...members.map(m => m.look.seed)]) })}>
           {t('generate')}
         </button>
       </div>

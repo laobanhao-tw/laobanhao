@@ -36,3 +36,21 @@ export function firstFree(desks: Tile[]) {
     if (free(tile, desks, desks.length + 1)) return tile
   }
 }
+
+// Stop on a free tile beside the destination. The return trip retraces this route.
+export function visitPath(home: Tile, destination: Tile, occupied: Tile[]) {
+  const queue = [[home]]
+  const seen = new Set<string>()
+  for (const path of queue) {
+    const { x, y } = path.at(-1)!
+    if (path.length > 1 && Math.abs(x - destination.x) + Math.abs(y - destination.y) === 1)
+      return path.slice(1)
+    for (const tile of [{ x, y: y + 1 }, { x, y: y - 1 }, { x: x + 1, y }, { x: x - 1, y }]) {
+      const key = tile.x + ',' + tile.y
+      if (seen.has(key) || !free(tile, occupied)) continue
+      seen.add(key)
+      queue.push([...path, tile])
+    }
+  }
+  return []
+}

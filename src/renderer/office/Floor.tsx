@@ -1,7 +1,8 @@
-import { Furniture } from './Furniture'
+import { Furniture, Wall } from './Furniture'
 import { useRef, useState, type ButtonHTMLAttributes, type PointerEvent } from 'react'
 import { floorSize, free } from './grid'
-import { DeskArt } from '../look/Person'
+import { DeskArt } from './DeskArt'
+import { Teammate } from './Teammate'
 import { role } from '../../shared/roles'
 import { furnishings, type Decoration, type Member, type Task, type Tile } from '../../shared/model'
 import { act, t, useOffice } from '../state'
@@ -39,6 +40,10 @@ export function Floor({
   const grid = useRef<HTMLDivElement>(null)
   const [kind, select] = useState<Decoration['kind']>('plant')
   const desks = [...members, ...furniture].map((item) => item.desk)
+  const interests = [
+    ...members,
+    ...furniture.filter((item) => ['sofa', 'dispenser', 'whiteboard'].includes(item.kind)),
+  ]
   const { cols, rows } = floorSize(desks.length, desks)
   function hit(e: PointerEvent) {
     const r = grid.current!.getBoundingClientRect()
@@ -80,9 +85,16 @@ export function Floor({
         <h2>{t('office')}</h2>
         {arrange ? (
           <>
-            <select aria-label={t('furniture')} value={kind}
-              onChange={(e) => select(e.target.value as Decoration['kind'])}>
-              {furnishings.map((item) => <option key={item} value={item}>{t(item)}</option>)}
+            <select
+              aria-label={t('furniture')}
+              value={kind}
+              onChange={(e) => select(e.target.value as Decoration['kind'])}
+            >
+              {furnishings.map((item) => (
+                <option key={item} value={item}>
+                  {t(item)}
+                </option>
+              ))}
             </select>
             <button onClick={() => act(window.office.addFurniture(kind))}>{t('addFurniture')}</button>
           </>
@@ -95,87 +107,93 @@ export function Floor({
       </div>
       {arrange && <p className="move-help">{t('arranging')}</p>}
       <div className="board">
-        <div
-          className={'tiles' + (arrange ? ' moving' : '')}
-          ref={grid}
-          style={{
-            gridTemplateColumns: `repeat(${cols},1fr)`,
-            gridTemplateRows: `repeat(${rows},1fr)`,
-            minWidth: cols * 102,
-            minHeight: rows * 88,
-            backgroundSize: `${100 / cols}% ${100 / rows}%`,
-          }}
-        >
-          <svg className="fixtures" aria-hidden="true" viewBox="0 0 600 400" preserveAspectRatio="none">
-            <defs><Furniture /></defs>
-            {!arrange && (
-              <>
-                <rect x="87" y="93" width="426" height="214" rx="18" fill="#e7ab69" opacity=".22" />
-                <rect
-                  x="93"
-                  y="99"
-                  width="414"
-                  height="202"
-                  rx="14"
-                  fill="none"
-                  stroke="#bf8852"
-                  strokeDasharray="5 5"
-                  opacity=".55"
-                />
-                {[60, 255, 450].map((x) => (
-                  <g key={x}>
-                    <rect x={x} y="0" width="90" height="12" rx="3" fill="#fffdf7" stroke="#b6ac8e" />
-                    <path d={`M${x + 5} 5h37m5 0h37`} stroke="#95c9c7" strokeWidth="6" />
-                  </g>
-                ))}
-              </>
-            )}
-          </svg>
-          {furniture.map((item) => (
-            <div className="furniture" key={item.id} style={cell(item.desk)}>
-              <button
-                className="piece"
-                disabled={!arrange}
-                aria-label={t('position', { item: t(item.kind), col: item.desk.x + 1, row: item.desk.y + 1 })}
-                {...movement(item)}
-              >
-                <svg aria-hidden="true" viewBox="0 0 100 100"><use href={'#' + item.kind} /></svg>
-              </button>
-              {arrange && (
-                <button className="remove" aria-label={t('removeFurniture', { item: t(item.kind) })}
-                  onClick={() => act(window.office.removeFurniture(item.id))}>×</button>
-              )}
-            </div>
-          ))}
-          {target && <div className="target" style={cell(target)} />}
-          {members.map((m) => {
-            const s = status(m, task)
-            const job = role(m.roleId).name[lang]
-            return (
-              <button
-                key={m.id}
-                className="desk"
-                style={cell(m.desk)}
-                data-member={m.id}
-                aria-label={t('desk', {
-                  name: m.name,
-                  role: job,
-                  status: t(s),
-                  col: m.desk.x + 1,
-                  row: m.desk.y + 1,
-                })}
-                title={job}
-                onClick={() => {
-                  if (!arrange) edit(m)
-                }}
-                {...movement(m)}
-              >
-                <DeskArt {...m.look} />
-                <b>{m.name}</b>
-                <small className={s}>{t(s)}</small>
-              </button>
-            )
-          })}
+        <div className="room" style={{ minWidth: cols * 110 }}>
+          <Wall />
+          <div
+            className={'tiles' + (arrange ? ' moving' : '')}
+            ref={grid}
+            style={{
+              gridTemplateColumns: `repeat(${cols},1fr)`,
+              gridTemplateRows: `repeat(${rows},1fr)`,
+              minHeight: rows * 70,
+              backgroundSize: `${100 / cols}% ${100 / rows}%`,
+            }}
+          >
+            <svg className="fixtures" aria-hidden="true">
+              <defs>
+                <Furniture />
+              </defs>
+            </svg>
+            {furniture.map((item) => (
+              <div className="furniture" key={item.id} style={cell(item.desk)}>
+                <button
+                  className="piece"
+                  disabled={!arrange}
+                  aria-label={t('position', {
+                    item: t(item.kind),
+                    col: item.desk.x + 1,
+                    row: item.desk.y + 1,
+                  })}
+                  {...movement(item)}
+                >
+                  <svg aria-hidden="true" viewBox="0 0 100 100">
+                    <use href={'#' + item.kind} />
+                  </svg>
+                </button>
+                {arrange && (
+                  <button
+                    className="remove"
+                    aria-label={t('removeFurniture', { item: t(item.kind) })}
+                    onClick={() => act(window.office.removeFurniture(item.id))}
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+            ))}
+            {target && <div className="target" style={cell(target)} />}
+            {members.map((m, index) => {
+              const s = status(m, task)
+              const job = role(m.roleId).name[lang]
+              return (
+                <button
+                  key={m.id}
+                  className={'desk' + (m.isAssistant ? ' front' : '')}
+                  style={cell(m.desk)}
+                  data-member={m.id}
+                  aria-label={t('desk', {
+                    name: m.name,
+                    role: job,
+                    status: t(s),
+                    col: m.desk.x + 1,
+                    row: m.desk.y + 1,
+                  })}
+                  title={job}
+                  onClick={() => {
+                    if (!arrange) edit(m)
+                  }}
+                  {...movement(m)}
+                >
+                  <DeskArt front={m.isAssistant} working={s === 'working'}>
+                    <Teammate
+                      member={m}
+                      index={index}
+                      members={members}
+                      task={task}
+                      occupied={desks}
+                      arrange={arrange}
+                      working={s === 'working'}
+                      interests={interests.filter((item) => item !== m).map((item) => item.desk)}
+                    />
+                  </DeskArt>
+                  <span className="plate">
+                    <b>{m.name}</b>
+                    <small className={s}>{t(s)}</small>
+                  </span>
+                </button>
+              )
+            })}
+          </div>
         </div>
       </div>
     </section>

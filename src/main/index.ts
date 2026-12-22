@@ -2,7 +2,7 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, session, s
 import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { engines, furnishings, kinds, shirts, type API, type Hire, type Office, type Task } from '../shared/model'
+import { engines, furnishings, kinds, legacyShirts, shirts, type API, type Hire, type Office, type Task } from '../shared/model'
 import { role } from '../shared/roles'
 import { translate } from '../shared/i18n'
 import { firstFree, floorSize, free } from '../renderer/office/grid'
@@ -96,16 +96,21 @@ const actions: Omit<API, 'onChange'> = {
     // Space out the starting team while keeping later hires in first-free order.
     if (hires.length <= 6) {
       const seats = [
+        [2, 3],
         [1, 1],
-        [4, 1],
-        [1, 2],
+        [3, 1],
         [4, 2],
-        [5, 2],
-        [0, 1],
+        [1, 2],
+        [5, 1],
       ]
       office.members.forEach((m, i) => {
         m.desk = { x: seats[i][0], y: seats[i][1] }
       })
+    } else {
+      const front = { x: 2, y: floorSize(hires.length).rows - 1 }
+      const occupant = office.members.find(m => m.desk.x === front.x && m.desk.y === front.y)
+      if (occupant) occupant.desk = office.members[0].desk
+      office.members[0].desk = front
     }
     office.furniture = corners(office.members)
   },
@@ -195,7 +200,11 @@ app
     if (existsSync(file)) {
       const data = JSON.parse(readFileSync(file, 'utf8')) as Office
       requireValid(data.profile && data.members.some((m) => m.isAssistant) && Array.isArray(data.drafts))
-      data.members.forEach(validate)
+      for (const member of data.members) {
+        const old = legacyShirts.indexOf(member.look.shirt)
+        if (old >= 0) member.look.shirt = shirts[old]
+        validate(member)
+      }
       if (data.furniture === undefined) data.furniture = corners(data.members)
       requireValid(Array.isArray(data.furniture))
       const ids = new Set(data.members.map((m) => m.id))

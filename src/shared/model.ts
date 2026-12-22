@@ -7,7 +7,8 @@ export const helpPages = {
   antigravity: 'https://antigravity.google/download',
   deepseek: 'https://platform.deepseek.com/api_keys',
 }
-export const shirts = [
+export const shirts = ['#009e93', '#2864ea', '#f0472d', '#ffad09', '#8a40da', '#ed3986', '#13acd9', '#76b91d', '#b22245', '#4047bb']
+export const legacyShirts = [
   '#11796e',
   '#23639a',
   '#ce5737',

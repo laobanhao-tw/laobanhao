@@ -1,10 +1,11 @@
 import type { Key } from '../shared/i18n'
-import { Furniture } from './office/Furniture'
+import { Furniture, Wall } from './office/Furniture'
 import { useState } from 'react'
 import { kinds, shirts, type Engine, type Hire, type Profile } from '../shared/model'
 import { roles, suggested } from '../shared/roles'
 import { Logo, Languages, Identity, Engines } from './Controls'
-import { DeskArt } from './look/Person'
+import { freshSeed, Person } from './look/Person'
+import { DeskArt } from './office/DeskArt'
 import { useOffice, t, act } from './state'
 
 const titles = ['welcome', 'owner', 'business', 'assistant', 'team', 'pick'] as const
@@ -12,50 +13,78 @@ const hints = ['intro', 'ownerHelp', 'businessHelp', 'assistantHelp', 'teamHelp'
 function Preview({ assistant }: { assistant: Hire }) {
   return (
     <div className="preview" aria-hidden="true">
-      <svg viewBox="0 0 440 330">
+      <Wall />
+      <svg viewBox="0 0 440 330" className="scenery">
         <defs>
-          <pattern id="tile" width="55" height="55" patternUnits="userSpaceOnUse">
-            <rect width="55" height="55" fill="#f5e8ca" />
-            <path d="M0 55V0H55" fill="none" stroke="#dcc8a6" strokeWidth="2" />
-            <path d="M10 10h11m12 32h8" stroke="#ebd9b8" strokeWidth="2" strokeLinecap="round" />
-          </pattern>
           <Furniture />
         </defs>
-        <rect width="440" height="330" fill="url(#tile)" />
-        <rect x="53" y="60" width="334" height="220" rx="26" fill="#cf8655" />
         <rect
-          x="60"
-          y="67"
-          width="320"
-          height="206"
-          rx="22"
-          fill="#edaf76"
-          stroke="#f6d89c"
+          x="49"
+          y="126"
+          width="342"
+          height="163"
+          rx="34"
+          fill="#ed9d65"
+          stroke="#c07348"
           strokeWidth="3"
         />
-        <path d="M72 93H368M72 249H368" stroke="#ffe0b3" strokeDasharray="6 6" strokeWidth="3" />
-        <use href="#tree" x="38" y="42" />
-        <use href="#tree" x="403" y="293" />
-        <use href="#shelf" x="317" y="4" />
-        <use href="#shelf" x="24" y="289" />
-        <rect x="132" y="4" width="149" height="21" rx="3" fill="#fffdf7" stroke="#b6ac8e" strokeWidth="2" />
-        {[137, 184, 231].map((x) => (
-          <rect key={x} x={x} y="8" width="43" height="12" fill="#91c9c9" />
-        ))}
-        <circle cx="220" cy="197" r="36" fill="#c8935b" />
-        <circle cx="220" cy="193" r="35" fill="#ffe0ac" />
-        <use href="#tree" transform="translate(220 191) scale(.55)" />
+        <rect
+          x="59"
+          y="136"
+          width="322"
+          height="143"
+          rx="27"
+          fill="none"
+          stroke="#fff0be"
+          strokeDasharray="7 5"
+          strokeWidth="3"
+        />
+        <use href="#plant" transform="translate(0 62) scale(.78)" />
+        <use href="#bookshelf" transform="translate(362 59) scale(.78)" />
+        <use href="#sofa" transform="translate(7 228) scale(.99)" />
+        <use href="#dispenser" transform="translate(355 226) scale(.96)" />
       </svg>
       <div className="show-a">
-        <DeskArt {...assistant.look} />
+        <DeskArt front>
+          <Person {...assistant.look} />
+        </DeskArt>
       </div>
       <div className="show-b">
-        <DeskArt seed={40} shirt={shirts[2]} />
+        <DeskArt>
+          <Person seed={40} shirt={shirts[2]} />
+        </DeskArt>
       </div>
       <div className="show-c">
-        <DeskArt seed={5} shirt={shirts[1]} />
+        <DeskArt>
+          <Person seed={15} shirt={shirts[3]} />
+        </DeskArt>
       </div>
     </div>
+  )
+}
+function Mascot() {
+  return (
+    <svg
+      className="mascot"
+      viewBox="0 0 80 74"
+      aria-hidden="true"
+      stroke="#80452d"
+      strokeWidth="2.6"
+      strokeLinejoin="round"
+    >
+      <path
+        d="M9 48L10 11Q11 3 17 8L30 18Q40 15 50 18L63 7Q69 4 70 13L71 48Q63 65 40 65T9 48Z"
+        fill="#ffb44d"
+      />
+      <path d="M23 49Q40 26 57 49V60H23" fill="#fff7dc" stroke="none" />
+      <path d="M24 30V36M56 30V36" strokeWidth="5" strokeLinecap="round" />
+      <path d="M34 40Q37 45 40 40Q43 45 46 40M35 14L40 23L45 14" fill="none" />
+      <rect x="8" y="48" width="64" height="22" rx="4" fill="#faf2d1" />
+      <path d="M10 50L40 64L70 50" stroke="#bd885e" fill="none" />
+      {[13, 51].map((x) => (
+        <rect key={x} x={x} y="44" width="16" height="13" rx="6" fill="#fff3da" />
+      ))}
+    </svg>
   )
 }
 export function Setup() {
@@ -69,7 +98,7 @@ export function Setup() {
     name: t('defaultName'),
     engine: 'demo',
     roleId: 'assistant',
-    look: { seed: 17, shirt: shirts[0] },
+    look: { seed: 27, shirt: shirts[0] },
   })
   const [defaultEngine, engine] = useState<Engine>('demo')
   const [available, ready] = useState(true)
@@ -78,17 +107,22 @@ export function Setup() {
   async function advance() {
     if (step < 5) return go(step + 1)
     setSaving(true)
-    const others = team.map((id, i) => ({
-      name: t(('desk_' + id) as Key),
-      roleId: id,
-      engine: defaultEngine,
-      look: { seed: 40 + i * 29, shirt: shirts[(i + 2) % shirts.length] },
-    }))
+    const used = [a.look.seed]
+    const others = team.map((id, i) => {
+      const seed = freshSeed(used, [40, 15, 11][i] ?? 40 + i * 29)
+      used.push(seed)
+      return {
+        name: t(('desk_' + id) as Key),
+        roleId: id,
+        engine: defaultEngine,
+        look: { seed, shirt: shirts[(i + 2) % shirts.length] },
+      }
+    })
     await act(
       window.office.setup({ ownerName, businessName, businessKind, language, defaultEngine }, [
         { ...a, engine: defaultEngine },
         ...others,
-      ]),
+      ])
     )
     setSaving(false)
   }
@@ -103,6 +137,7 @@ export function Setup() {
         </div>
       </section>
       <section className="wizard">
+        <Mascot />
         <div className="steps">
           <strong>{t('step', { current: step + 1 })}</strong>
           <div>
@@ -164,7 +199,7 @@ export function Setup() {
                 .sort(
                   (a, b) =>
                     Number(suggested[businessKind].includes(b.id)) -
-                    Number(suggested[businessKind].includes(a.id)),
+                    Number(suggested[businessKind].includes(a.id))
                 )
                 .map((r) => (
                   <label key={r.id}>

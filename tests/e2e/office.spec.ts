@@ -1,6 +1,9 @@
 import { _electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { legacyShirts, shirts } from '../../src/shared/model'
+
+const screenshots = process.env.npm_lifecycle_event === 'screenshots'
 
 test('set up a team, review work, hire and rearrange, reopen in English', async () => {
   mkdirSync('.cache', { recursive: true })
@@ -12,6 +15,7 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
     app = await _electron.launch({
       args: [
         ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
+        ...(screenshots ? ['--force-device-scale-factor=2'] : []),
         '--user-data-dir=' + dir,
         resolve('.'),
       ],
@@ -30,6 +34,10 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
     for (const p of app.windows()) observe(p)
     page = await app.firstWindow()
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1100, 700))
+    if (screenshots) {
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 800))
+    }
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
     page.setDefaultTimeout(6500)
     await page.waitForLoadState('domcontentloaded')
     expect(await page.evaluate(() => typeof window.require)).toBe('undefined')
@@ -45,6 +53,12 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
     await page!.mouse.up()
   }
   const snap = async (name: string) => {
+    if (screenshots && ['setup', 'office', 'assign', 'inbox'].includes(name)) {
+      expect(await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio, document.documentElement.lang]))
+        .toEqual([1280, 800, 2, 'zh-TW'])
+      const png = await page.screenshot({ path: 'docs/screenshots/' + name + '.png', scale: 'device' })
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([2560, 1600])
+    }
     if (process.env.OFFICE_SCREENSHOTS) await page.screenshot({ path: '.cache/' + name + '.png' })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     expect(await page.locator('button:visible, select:visible, textarea:visible, input:visible').evaluateAll(
@@ -58,6 +72,7 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
   try {
     await open()
     await expect(page!.getByRole('heading', { name: '歡迎來到你的辦公室' })).toBeVisible()
+    await page!.evaluate(() => document.documentElement.setAttribute('data-test-walk', ''))
     await snap('setup')
     await next()
     await page!.getByLabel('你的名字').fill('明美')
@@ -74,11 +89,34 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
     await button('進入辦公室').click()
     const desks = () => page.locator('.desk')
     await expect(desks()).toHaveCount(4)
-    await snap('floor')
+    await snap('office')
     expect(await page!.locator('.board').evaluate((e) => e.scrollHeight <= e.clientHeight)).toBe(true)
     expect(
       await page!.locator('.desk b').evaluateAll((list) => list.every((e) => e.scrollWidth <= e.clientWidth)),
     ).toBe(true)
+    const actor = desks().nth(1).locator('.actor')
+    const position = (who: Locator) => who.evaluate(e => {
+      const rect = e.getBoundingClientRect()
+      const desk = e.closest('button')!.getBoundingClientRect()
+      return [Math.round(rect.x - desk.x), Math.round(rect.y - desk.y)]
+    })
+    const home = await position(actor)
+    await expect(actor).toHaveAttribute('data-phase', 'visiting')
+    expect(await position(actor)).not.toEqual(home)
+    await expect(actor).toHaveAttribute('data-phase', 'seated')
+    await expect.poll(() => position(actor)).toEqual(home)
+    await page!.emulateMedia({ reducedMotion: 'reduce' })
+    await expect.poll(() => page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true)
+    const poses = () => page.locator('.actor .person').evaluateAll(people => people.map(p => {
+      const { x, y } = p.getBoundingClientRect()
+      return [x, y, p.getAnimations({ subtree: true }).length]
+    }))
+    await expect(page!.locator('.actor:not(.seated)')).toHaveCount(0)
+    const still = await poses()
+    await page!.waitForTimeout(2200)
+    expect(await poses()).toEqual(still)
+    expect(still.every(([, , animations]) => !animations)).toBe(true)
+    await page!.emulateMedia({ reducedMotion: 'no-preference' })
     await button('調整座位').click()
     await page!.getByLabel('家具', { exact: true }).selectOption('sofa')
     await button('新增家具').click()
@@ -91,7 +129,13 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
     await snap('arrange')
     await app!.close()
     app = undefined
+    // Older offices used the original ten swatches. Reopen one through the normal loader.
+    const file = resolve(dir, 'office.json')
+    const saved = JSON.parse(readFileSync(file, 'utf8'))
+    saved.members[0].look.shirt = legacyShirts[0]
+    writeFileSync(file, JSON.stringify(saved))
     await open()
+    await expect(desks().first().locator('.person')).toHaveAttribute('data-shirt', shirts[0])
     await expect(sofa()).toHaveAccessibleName(/第 3 列第 4 格/)
     await button('調整座位').click()
     await button('移除沙發').click()
@@ -106,9 +150,20 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
     await snap('help')
     await button('取消').click()
     await page!.getByLabel('交代工作給助理').fill('請幫我整理週末新品上市的工作')
+    await page!.evaluate(() => document.documentElement.setAttribute('data-test-walk', ''))
+    const assistant = desks().first().locator('.actor')
+    const start = await position(assistant)
     await button('交給助理').click()
+    await expect(assistant).toHaveAttribute('data-phase', 'walking')
+    await expect(assistant.locator('.speech')).toHaveText('麻煩你囉！')
+    expect(await position(assistant)).not.toEqual(start)
+    await snap('assign')
+    await expect(desks().nth(1).locator('.speech')).toHaveText('寫好了！')
     await expect(page!.locator('.card')).toHaveCount(2)
-    await snap('drafts')
+    await expect(assistant).toHaveAttribute('data-phase', 'seated')
+    await expect.poll(() => position(assistant)).toEqual(start)
+    await snap('inbox')
+    if (screenshots) return
     await button('查看或編輯').first().click()
     await snap('edit')
     await page!.getByLabel('草稿', { exact: true }).fill('確認後的內容')
@@ -119,6 +174,7 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
     expect(await app!.evaluate(({ clipboard }) => clipboard.readText())).toBe('確認後的內容')
     await button('核准').first().click()
     await expect(page!.locator('.card')).toHaveCount(1)
+    await expect(page!.locator('.confetti')).toBeAttached()
     await button('已核准').click()
     await expect(page!.locator('.snippet', { hasText: '確認後的內容' }).first()).toBeVisible()
     await button('工作紀錄').click()
@@ -130,7 +186,7 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
     await modal.getByLabel('工作內容').selectOption('instagram')
     const preview = modal.locator('.person')
     const old = await preview.getAttribute('data-seed')
-    await button('換個造型').click()
+    await button('產生另一個').click()
     await expect(preview).not.toHaveAttribute('data-seed', old!)
     const seed = await preview.getAttribute('data-seed')
     await button('顏色 5').click()
@@ -140,13 +196,14 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
     const hired = () => page.getByRole('button', { name: /小青/ })
     await expect(hired().locator('.person')).toHaveAttribute('data-seed', seed!)
     await button('調整座位').click()
+    await expect(hired().locator('.actor')).toHaveCSS('pointer-events', 'none')
     await drag(hired())
     await expect(hired()).toHaveAccessibleName(/第 3 列第 4 格/)
     await app!.close()
     app = undefined
     await open()
     await expect(hired()).toHaveAccessibleName(/第 3 列第 4 格/)
-    await expect(hired().locator('.person path').first()).toHaveAttribute('fill', '#8159a4')
+    await expect(hired().locator('.person')).toHaveAttribute('data-shirt', shirts[4])
     await hired().press('ArrowLeft')
     await expect(hired()).toHaveAccessibleName(/第 3 列第 4 格/)
     await button('調整座位').click()

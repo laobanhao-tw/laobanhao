@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { firstFree, floorSize, free } from '../../src/renderer/office/grid'
-import { features, Person } from '../../src/renderer/look/Person'
+import { firstFree, floorSize, free, visitPath } from '../../src/renderer/office/grid'
+import { features, freshSeed, Person } from '../../src/renderer/look/Person'
 import { engines, furnishings, kinds, shirts, type Member, type Office, type Task } from '../../src/shared/model'
 import { role, roles, suggested, validateRole } from '../../src/shared/roles'
 import { EngineError } from '../../src/main/engines'
@@ -43,15 +43,44 @@ it('counts furniture for growth and keeps occupied edge tiles reachable after re
   expect(floorSize(10, [...tiles.slice(1), edge]).rows).toBe(5)
   expect(free({ x: 3, y: 4 }, [...tiles.slice(1), edge])).toBe(true)
 })
+it('visits a free neighbor using only open, consecutive tiles and stays home if trapped', () => {
+  const home = { x: 0, y: 0 }
+  const goal = { x: 3, y: 0 }
+  const blocked = [home, goal, { x: 1, y: 0 }]
+  const path = visitPath(home, goal, blocked)
+  expect(path).toHaveLength(4)
+  let last = home
+  for (const tile of path) {
+    expect(free(tile, blocked)).toBe(true)
+    expect(Math.abs(tile.x - last.x) + Math.abs(tile.y - last.y)).toBe(1)
+    last = tile
+  }
+  expect(Math.abs(last.x - goal.x) + Math.abs(last.y - goal.y)).toBe(1)
+  expect(visitPath(home, goal, [...blocked, { x: 0, y: 1 }])).toEqual([])
+})
 it('renders deterministic people with varied hair and accessories', () => {
   const look = { seed: 93, shirt: shirts[4] }
   const draw = () => renderToStaticMarkup(createElement(Person, look))
   expect(draw()).toBe(draw())
   expect(draw()).toContain(look.shirt)
   const people = Array.from({ length: 400 }, (_, i) => features(i))
-  expect(new Set(people.map((x) => x.cut)).size).toBeGreaterThanOrEqual(6)
-  expect(new Set(people.map((x) => x.accessory)).size).toBe(4)
+  expect(new Set(people.map((x) => x.cut)).size).toBeGreaterThanOrEqual(10)
+  expect(new Set(people.map((x) => x.accessory)).size).toBe(5)
+  expect(new Set(people.map(x => x.skin)).size).toBe(6)
+  expect(new Set(people.map(x => x.hair)).size).toBe(8)
+  expect(new Set(people.map(x => x.outfit)).size).toBe(5)
   expect(new Set(shirts).size).toBe(10)
+})
+it('varies 30 random looks and skips occupied wardrobe combinations', () => {
+  const tuple = (seed: number) => {
+    const { cut, hair, outfit, accessory } = features(seed)
+    return [cut, hair, outfit, accessory]
+  }
+  const looks = Array.from({ length: 30 }, () => tuple(Math.floor(Math.random() * 1e8)).join())
+  expect(new Set(looks).size).toBeGreaterThanOrEqual(20)
+  const used = [12, 13, 14]
+  const next = freshSeed(used, 12 + 480)
+  expect(used.map(seed => tuple(seed).slice(0, 3))).not.toContainEqual(tuple(next).slice(0, 3))
 })
 it('keeps matching, nonempty translations and interpolation fields', () => {
   expect(Object.keys(en).sort()).toEqual(Object.keys(zh).sort())

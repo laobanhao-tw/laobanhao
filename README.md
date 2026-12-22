@@ -1,62 +1,112 @@
-# 夥伴辦公室 / Huoban Office
+# 夥伴辦公室 Huoban Office
 
-在自己的電腦上經營一間小辦公室。把工作交給助理，夥伴會把草稿放到「需要你看」。核准只會變更草稿狀態，請自行複製到要使用的地方，再決定是否送出。
+## 這是什麼
 
-## 安裝
+開店忙不過來時，試著交代一句「幫我寫一篇週末新品上市的貼文」。助理會把工作分給適合的 AI 夥伴，寫好的草稿都收在右邊的「需要你看」。
 
-在這個專案的 GitHub 頁面點 **Releases**，打開最新版本的 **Assets**，依電腦選擇安裝檔。這個版本沒有數位簽章，請先確認檔案來自本專案，來源不明就不要開啟。
+你可以先改內容、核對價格和日期，再複製到店家的社群或賣場。**按「核准」只會把草稿移到「已核准」，發文、傳訊息都由你自己來。**
 
-- **Mac** 下載並開啟 `.dmg`，把「Huoban Office」拖到「應用程式」，再從「應用程式」開啟。若系統無法驗證開發者，先關閉提示，到「系統設定」的「隱私權與安全性」，在「安全性」找到 Huoban Office，點「強制打開」，依提示確認。
-- **Windows** 下載並開啟 `.exe`，依畫面指示安裝。若出現「Windows 已保護您的電腦」，點「其他資訊」，確認檔名後點「仍要執行」。
+想先看看怎麼用？選「示範版」就能試一輪，免申請帳號，也不用付費。
 
-## 開始使用
+## 畫面
 
-1. 選「繁體中文」，填寫名字和商家資料，替助理取名，再挑選夥伴。保留「示範版」就能試用，不用另外安裝或申請帳號。
-2. 輸入「幫我寫一篇週末新品上市的貼文」，點「交給助理」，到「需要你看」練習編輯、核准和複製範例草稿。
-3. 點座位可以編輯夥伴，點「調整座位」可以新增家具。把座位或家具拖到空格，或按 Tab 選取後用方向鍵移動。點家具上的 × 就能移除，下次開啟時會保留目前的擺設。
+**第一次開啟**　選好語言，跟著畫面替助理取名、挑選夥伴。
 
-### 資料與其他 AI
+![首次設定時選擇繁體中文](docs/screenshots/setup.png)
 
-- 「設定」可以更換語言和新夥伴預設使用的 AI。現有夥伴可個別更換。Claude、ChatGPT 和實驗中的 Antigravity 需要先安裝對應工具並登入。點選想用的 AI，照著步驟操作，再點「再檢查一次」。如果電腦還找不到需要的工具，可以先用示範版。
-- DeepSeek 需要你在服務商取得專用密鑰。程式透過作業系統加密後，另存為 `deepseek.bin`。外部服務會收到工作內容與商家資料，也可能收費。請先確認服務商的權限與使用條款。
-- 辦公室的個人資料、座位、家具、工作和草稿存放在 Electron 的使用者資料資料夾內，檔名為 `office.json`。這份檔案是可讀的文字，請妥善保管。備份前請先關閉程式。
+**辦公室**　前面掛著綠色名牌的是助理，點任一張辦公桌就能查看或修改夥伴的資料。
+
+![春日雜貨店的助理和三位夥伴坐在各自的辦公桌前](docs/screenshots/office.png)
+
+**交代工作**　按「交給助理」，就能看到助理走到夥伴身邊分配工作。
+
+![助理走到夥伴的座位旁交代工作](docs/screenshots/assign.png)
+
+**看草稿**　夥伴說「寫好了！」時，點右邊的「查看或編輯」就能讀完整內容。
+
+![需要你看裡的兩份草稿，可以編輯、複製或核准](docs/screenshots/inbox.png)
+
+## 下載與安裝
+
+在這個專案的 GitHub 頁面找到 **Releases（版本下載）**，點進最新版本，展開 **Assets（下載檔案）**。如果還沒有看到安裝檔，請等新版上架。
+
+這個版本尚未取得系統認證，第一次開啟時可能會看到提醒。請先確認檔案是從這個專案下載的，來源不明就不要開啟。
+
+### Mac
+
+1. 下載檔名以 `.dmg` 結尾的檔案，點兩下打開。
+2. 把 **Huoban Office** 拖進「應用程式」，再到「應用程式」點兩下開啟。
+3. 如果 Mac 提醒你無法驗證開發者，先關閉提示，到「系統設定」→「隱私權與安全性」，在「安全性」找到 Huoban Office，點「強制打開」，再依畫面指示確認。
+
+### Windows
+
+1. 下載檔名以 `.exe` 結尾的檔案，點兩下開始安裝。
+2. 如果看到「Windows 已保護您的電腦」，點「其他資訊」，確認是剛下載的安裝檔，再點「仍要執行」。
+3. 照畫面指示完成安裝，從「開始」選單開啟 **Huoban Office**。
+
+## 怎麼開始用
+
+1. 選「繁體中文」，填入你的名字、店名和經營類型。
+2. 幫助理取名、挑服裝顏色，想換造型就按「產生另一個」。接著勾選需要的夥伴，先選「示範版」，按「進入辦公室」。
+3. 在左下方輸入「請幫我整理週末新品上市的工作」，按「交給助理」。
+4. 到「需要你看」點「查看或編輯」。改好後按「儲存」，確認內容再按「核准」。要用的時候，到「已核准」按「複製」，貼到要使用的地方。
+
+## 可以用哪些 AI
+
+| 選項 | 怎麼用 |
+| --- | --- |
+| 示範版 | 用事先寫好的範例練習操作，免登入。 |
+| Claude | 依畫面說明安裝並登入 Claude Code。 |
+| ChatGPT | 安裝 Codex，再用 ChatGPT 帳號登入。 |
+| Antigravity | 安裝後用 Google 帳號登入，這項功能還在測試中。 |
+| DeepSeek | 登入 DeepSeek，取得讓辦公室連線用的專用密鑰，貼回程式後點「加密儲存」。 |
+
+「設定」可以選新夥伴要用的 AI。想替現有夥伴更換 AI，點他的辦公桌就能改。使用示範版以外的服務時，服務商會收到商家資料和工作內容，也可能收費，請先確認費用，避免填入顧客個資。
+
+## 常見問題
+
+**為什麼換了問題，草稿還是很像？**
+
+示範版會依夥伴的工作提供範例。想依照實際需求撰寫，請替助理和負責的夥伴換成已設定好的 AI。
+
+**已經安裝了，辦公室還是找不到 AI？**
+
+先開啟對應的工具並登入，再回到辦公室按「再檢查一次」。還沒設定好也可以先用示範版。
+
+**怎麼換座位或加家具？**
+
+按「調整座位」，把桌子拖到空格，或按 Tab 選到桌子後用方向鍵移動。選好家具再按「新增家具」，按家具上的 × 就能移除，最後按「完成調整」。
+
+**工作和草稿存在哪裡？**
+
+「工作紀錄」可以查看過去的分工。辦公室資料和草稿都存在這台電腦的 `office.json`，能直接讀取，請妥善保管。備份前先關閉程式。DeepSeek 密鑰由電腦加密後另外儲存。
+
+## 授權
+
+本專案採用 [MIT 授權條款](LICENSE)，可自由使用、修改和分享，請保留原本的版權聲明和授權條款。
 
 ## English
 
-Give your assistant a task in your own words. Your team returns drafts to the Inbox. Approval only changes the draft status. You choose what to copy and send.
+Huoban Office is a desktop app for small businesses. Tell your assistant what you need, then review drafts in the Inbox. Approval only changes a draft’s status. You choose what to copy and send.
 
-### Install
+Download the installer from **Releases → Assets**. The installers are unsigned. Confirm the source before opening them.
 
-On this project’s GitHub page, click **Releases**, open the latest release and expand **Assets**. The installers are unsigned. Only proceed if you trust the source and downloaded the file from this project.
+- **Mac**  Open the `.dmg`, drag Huoban Office to Applications and launch it there. If macOS cannot verify the developer, go to **System Settings → Privacy & Security → Open Anyway**.
+- **Windows**  Open the `.exe` and follow the installer. If Windows shows a warning, check the file under **More info** before choosing **Run anyway**.
 
-- **Mac** Open the `.dmg`, drag Huoban Office into Applications and open it there. If macOS can’t verify the developer, dismiss the alert. Go to **System Settings > Privacy & Security**, find Huoban Office under Security, click **Open Anyway** and confirm.
-- **Windows** Open the `.exe` and follow the installer. If you see “Windows protected your PC,” click **More info**, check the file name and click **Run anyway**.
+Choose English and keep Demo selected to try sample drafts without an account. Use Settings to change the default AI for new hires or click a desk to change an existing teammate. Claude Code, Codex and experimental Antigravity require separate setup. DeepSeek uses an encrypted key. External providers receive your business details and tasks and may charge fees.
 
-### Get started
+The local `office.json` file contains readable business data and drafts. Close the app before backing it up. Released under the [MIT License](LICENSE).
 
-1. Choose English, enter your name and business details, then name your assistant and select teammates. Keep Demo selected to try the app without another installation or account.
-2. Try “Write a post for our weekend launch.” Click **Start task** and open a sample draft in the Inbox to edit, approve or copy it.
-3. Select a desk to edit a teammate. Turn on **Arrange office** to add furniture. Drag a desk or item to an empty tile, or focus it with Tab and use the arrow keys. Click × to remove an item. The office remembers your changes.
+### Development
 
-### Data and other AI services
-
-Settings controls the language and the default AI for future hires. Edit existing teammates separately. For Claude, ChatGPT or experimental Antigravity, select the service, follow the setup steps and click **Check again**. If the separate tool is missing, you can use Demo while you get it set up.
-
-DeepSeek requires a private access key. Electron safeStorage encrypts it in a separate `deepseek.bin` file. External services receive your business details and work and may charge fees. Check their permissions and terms before use.
-
-The app saves the profile, desks, furniture, tasks and drafts as readable text in `office.json` under Electron’s user data folder. Keep this file private and close the app before backing it up.
-
-### 開發檢查 / Development checks
+Use Node.js 22 and a graphical desktop for Electron. The screenshot walk saves four Traditional Chinese views at 1280 × 800 with a scale factor of 2.
 
 ```sh
 npm ci
 npm run dev
 npm run typecheck
 npm test
-npm run build
-npm run e2e
+npm run screenshots
+npm run e2e -- --trace off
 ```
-
-端對端測試需要圖形桌面，會自動重新建置並使用獨立的暫存資料夾。The Playwright Electron test needs a graphical desktop. It rebuilds the app and uses a temporary profile.
-
-依 [MIT 授權條款](LICENSE) 釋出。Released under the [MIT License](LICENSE).
