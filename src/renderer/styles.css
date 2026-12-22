@@ -909,3 +909,99 @@ dialog .x {
 .piece svg, .scenery { stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round }
 .remove { z-index: 5 }
 .moving { background-image: linear-gradient(to right, #c89e65 1px, transparent 1px), linear-gradient(to bottom, #c89e65 1px, transparent 1px) }
+
+.points {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 18px;
+  overflow-wrap: anywhere;
+}
+.points h3 { margin-top: 0; font-size: 20px }
+.points dl {
+  display: grid;
+  grid-template-columns: auto 1fr auto 1fr;
+  align-items: baseline;
+  gap: 14px;
+  margin: 0 0 10px;
+}
+.points dd {
+  color: var(--teal);
+  font-size: 21px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+  white-space: nowrap;
+}
+.points form { margin-top: 16px }
+.points label { margin-bottom: 5px }
+.points [role='status']:not(:empty) { margin: 6px 0; color: var(--teal) }
+.points > button:not(.preference) { margin: 14px 0 }
+.points .preference {
+  justify-content: space-between;
+  margin: 8px 0 4px;
+  padding: 0;
+  width: 100%;
+}
+.preference span {
+  width: 44px;
+  height: 26px;
+  border-radius: 16px;
+  padding: 4px;
+  background: var(--muted);
+}
+.preference span::before {
+  content: '';
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: white;
+}
+.preference[aria-checked='true'] span { background: var(--teal) }
+.preference[aria-checked='true'] span::before { margin-left: auto }
+.suggestion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  overflow-wrap: anywhere;
+  margin-bottom: 16px;
+}
+.jobs {
+  margin: 4px -6px 0;
+  max-height: 104px;
+  overflow: auto;
+}
+.jobs > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px;
+}
+.jobs strong { margin-right: 4px; overflow-wrap: anywhere }
+.jobs button.small {
+  padding: 5px 10px;
+  max-width: 100%;
+  border-radius: 20px;
+  color: var(--teal);
+}
+.jobs button span { overflow: hidden; text-overflow: ellipsis }
+.cards [role='alert'] + button, .history [role='alert'] + button { margin: 10px 0 }
+@media (height < 900px) {
+  .left:has(.jobs) {
+    padding-block: 12px;
+    gap: 12px;
+  }
+  .left:has(.jobs) .wall { height: 64px }
+  .composer:has(.jobs) { padding: 8px 14px }
+  .composer:has(.jobs) textarea { padding-block: 6px }
+  .composer:has(.jobs) .row:last-child { margin-top: 4px }
+  .jobs { max-height: 98px }
+  .jobs > div + div { padding-top: 0 }
+}
+@media (height < 780px) {
+  .left:has(.jobs) .wall { height: 54px }
+  .jobs { max-height: 52px; scrollbar-width: thin }
+  .left:has(.jobs) .summary { max-height: 50px }
+}

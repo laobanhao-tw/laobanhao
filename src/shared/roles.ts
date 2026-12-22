@@ -1,6 +1,6 @@
 import type { Language, Profile } from './model'
 
-type Text = Record<Language, string>
+export type Text = Record<Language, string>
 export type Role = {
   id: string
   department: string
@@ -12,8 +12,8 @@ export type Role = {
   instructions: Text
   channel?: string
 }
-const filled = (s: unknown) => typeof s === 'string' && !!s.trim()
-function bilingual(value: Text) {
+export const filled = (s: unknown) => typeof s === 'string' && !!s.trim() && s.length <= 4000
+export function bilingual(value: Text) {
   return filled(value?.en) && filled(value?.['zh-TW'])
 }
 export function validateRole(value: unknown): Role {
@@ -31,8 +31,11 @@ export function validateRole(value: unknown): Role {
 export const roles = Object.values(
   import.meta.glob('../../resources/roles/*.json', { eager: true, import: 'default' }),
 ).map(validateRole)
-export function role(id: string) {
-  const match = roles.find((r) => r.id === id)
+export function findRole(id: string, packs: { roles: Role[] }[] = []) {
+  return roles.find(r => r.id === id) ?? packs.flatMap(p => p.roles).find(r => r.id === id)
+}
+export function role(id: string, packs?: { roles: Role[] }[]) {
+  const match = findRole(id, packs)
   if (!match) throw Error('Unknown role')
   return match
 }

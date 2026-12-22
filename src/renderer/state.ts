@@ -1,10 +1,10 @@
 import { create } from 'zustand'
-import type { Language, Office } from '../shared/model'
+import type { Language, OfficeView } from '../shared/model'
 import { translate, type Key } from '../shared/i18n'
 
-type State = { data?: Office; lang: Language; error?: Key }
+type State = { data?: OfficeView; lang: Language; error?: Key }
 export const useOffice = create<State>(() => ({ lang: 'zh-TW' }))
-export function update(data: Office) {
+export function update(data: OfficeView) {
   useOffice.setState({ data, lang: data.profile?.language ?? useOffice.getState().lang })
 }
 export const t = (key: Key, vars?: Record<string, string | number>) =>

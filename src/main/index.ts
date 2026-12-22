@@ -1,17 +1,26 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, session, shell } from 'electron'
 import { randomUUID } from 'node:crypto'
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { engines, furnishings, kinds, legacyShirts, shirts, type API, type Hire, type Office, type Task } from '../shared/model'
+import { engines, furnishings, kinds, legacyShirts, shirts, type API, type Engine, type Hire, type Office, type OfficeView, type Task } from '../shared/model'
 import { role } from '../shared/roles'
 import { translate } from '../shared/i18n'
 import { firstFree, floorSize, free } from '../renderer/office/grid'
-import { allowedHelpPage, detectEngines, runEngine } from './engines'
+import { allowedHelpPage, detectEngines, EngineError, runEngine } from './engines'
 import { perform } from './tasks'
+import { freshSeed } from '../shared/wardrobe'
+import { cloudUrl, siteUrl } from '../shared/cloud'
+import { cloudClient } from './cloud'
+import { packStore, write } from './packs'
 
 const root = app.getPath('userData')
 const file = join(root, 'office.json')
 const secret = join(root, 'deepseek.bin')
+const base = process.env.HUOBAN_CLOUD_URL ?? cloudUrl
+const site = base ? (process.env.HUOBAN_SITE_URL ?? siteUrl).replace(/\/+$/, '') : ''
+const cloud = base ? cloudClient(base, root, safeStorage) : undefined
+const store = cloud && packStore(root, cloud.hasAccount())
+let syncFailed = false
 let office: Office = { profile: null, members: [], furniture: [], tasks: [], drafts: [] }
 let win: BrowserWindow
 
@@ -22,24 +31,58 @@ function clean(s: string) {
   requireValid(typeof s === 'string' && s.trim())
   return s.trim()
 }
-function write(path: string, data: string | Buffer) {
-  writeFileSync(path + '.tmp', data, { mode: 0o600 })
-  renameSync(path + '.tmp', path)
+function view(): OfficeView {
+  if (!store) {
+    // Keep the saved choices intact if this copy of the app has cloud features off.
+    const profile = office.profile
+    if (!profile || (profile.defaultEngine !== 'builtin' && !office.members.some(m => m.engine === 'builtin'))) return office
+    return {
+      ...office,
+      profile: profile.defaultEngine === 'builtin' ? { ...profile, defaultEngine: 'demo' } : profile,
+      members: office.members.map(m => m.engine === 'builtin' ? { ...m, engine: 'demo' } : m),
+    }
+  }
+  return { ...office, cloud: { packs: store.packs, packError: store.failed || syncFailed,
+    pricing: site && site + '/pricing/' } }
+}
+function notify() {
+  if (!win.isDestroyed()) win.webContents.send('changed', view())
 }
 function save() {
   write(file, JSON.stringify(office))
-  if (!win.isDestroyed()) win.webContents.send('changed', office)
+  notify()
 }
-function validate(h: Hire): Hire {
+function enabled(id: Engine) {
+  return engines.includes(id) && (id !== 'builtin' || !!cloud)
+}
+function validate(h: Hire, saved = false): Hire {
   requireValid(
-    engines.includes(h.engine) && shirts.includes(h.look.shirt) && Number.isSafeInteger(h.look.seed),
+    (saved ? engines.includes(h.engine) : enabled(h.engine)) && shirts.includes(h.look.shirt) && Number.isSafeInteger(h.look.seed),
   )
   return {
     name: clean(h.name),
-    roleId: role(h.roleId).id,
+    // A saved teammate can outlive a damaged or temporarily unavailable pack.
+    roleId: saved && h.roleId.includes('-') ? clean(h.roleId) : role(h.roleId, store?.packs).id,
     engine: h.engine,
     look: { shirt: h.look.shirt, seed: h.look.seed },
   }
+}
+async function syncAccount(code?: string) {
+  requireValid(cloud && store)
+  try {
+    const account = code === undefined ? await cloud.account() : await cloud.redeem(code)
+    await store.sync(account.packs, cloud.pack)
+    syncFailed = false
+    notify()
+    return account
+  } catch (error) {
+    return error instanceof EngineError ? error.kind : 'engineProvider' as const
+  }
+}
+// Opening Settings during startup shares the same check and download.
+let checking: ReturnType<typeof syncAccount> | undefined
+function refresh() {
+  return checking ??= syncAccount().finally(() => { checking = undefined })
 }
 function occupied() {
   return [...office.members, ...office.furniture].map((item) => item.desk)
@@ -62,13 +105,28 @@ function key() {
 }
 const actions: Omit<API, 'onChange'> = {
   async read() {
-    return office
+    return view()
+  },
+  account: () => refresh(),
+  async redeem(code) {
+    await checking
+    return syncAccount(clean(code))
+  },
+  async hireTeam(id) {
+    const pack = store?.packs.find(p => p.id === id)
+    requireValid(office.profile && pack?.businessKind && pack.suggested?.length)
+    for (const roleId of pack.suggested) {
+      if (office.members.some(m => m.roleId === roleId)) continue
+      const job = role(roleId, store?.packs)
+      hire({ roleId, name: job.name[office.profile.language], engine: office.profile.defaultEngine,
+        look: { shirt: shirts[office.members.length % shirts.length], seed: freshSeed(office.members.map(m => m.look.seed)) } })
+    }
   },
   async detect() {
-    return detectEngines(existsSync(secret))
+    return { ...detectEngines(existsSync(secret)), ...(cloud && { builtin: true }) }
   },
   async openHelp(url) {
-    requireValid(allowedHelpPage(url))
+    requireValid(typeof url === 'string' && allowedHelpPage(url, site))
     await shell.openExternal(url)
   },
   async saveKey(value) {
@@ -79,11 +137,11 @@ const actions: Omit<API, 'onChange'> = {
     requireValid(
       !office.profile &&
         kinds.includes(p.businessKind) &&
-        engines.includes(p.defaultEngine) &&
+        enabled(p.defaultEngine) &&
         ['en', 'zh-TW'].includes(p.language) &&
         Array.isArray(team),
     )
-    const hires = team.map(validate)
+    const hires = team.map(h => validate(h))
     requireValid(hires[0]?.roleId === 'assistant' && !hires.slice(1).some((h) => h.roleId === 'assistant'))
     office.profile = {
       ownerName: clean(p.ownerName),
@@ -91,6 +149,7 @@ const actions: Omit<API, 'onChange'> = {
       language: p.language,
       businessKind: p.businessKind,
       defaultEngine: p.defaultEngine,
+      ...(cloud && { usePoints: false }),
     }
     hires.forEach(hire)
     // Space out the starting team while keeping later hires in first-free order.
@@ -114,9 +173,10 @@ const actions: Omit<API, 'onChange'> = {
     }
     office.furniture = corners(office.members)
   },
-  async settings(language, engine) {
-    requireValid(office.profile && ['en', 'zh-TW'].includes(language) && engines.includes(engine))
-    office.profile = { ...office.profile, language, defaultEngine: engine }
+  async settings(language, engine, usePoints) {
+    requireValid(office.profile && ['en', 'zh-TW'].includes(language) && enabled(engine))
+    requireValid(usePoints === undefined || (cloud && typeof usePoints === 'boolean'))
+    office.profile = { ...office.profile, language, defaultEngine: engine, ...(usePoints !== undefined && { usePoints }) }
   },
   async member(data, id) {
     const h = validate(data)
@@ -170,17 +230,18 @@ const actions: Omit<API, 'onChange'> = {
       office.tasks.shift()
       throw e
     }
+    const usePoints = office.profile.usePoints
     void perform(
-      office,
+      view(),
       task,
       (member, prompt, demo) => {
         requireValid(/^[0-9a-f-]{36}$/.test(member.id))
         const cwd = join(root, 'workdir')
-        if (member.engine !== 'demo' && member.engine !== 'deepseek') {
+        if (member.engine !== 'demo' && member.engine !== 'deepseek' && member.engine !== 'builtin') {
           mkdirSync(cwd, { recursive: true, mode: 0o700 })
           requireValid(lstatSync(cwd).isDirectory() && readdirSync(cwd).length === 0)
         }
-        return runEngine(member.engine, { prompt, cwd, demo, key })
+        return runEngine(member.engine, { prompt, cwd, demo, key, builtin: cloud && (() => cloud.work(prompt, usePoints)) })
       },
       save,
     ).catch(() => {
@@ -188,7 +249,7 @@ const actions: Omit<API, 'onChange'> = {
       try {
         save()
       } catch {
-        if (!win.isDestroyed()) win.webContents.send('changed', office)
+        notify()
       }
     })
   },
@@ -203,7 +264,7 @@ app
       for (const member of data.members) {
         const old = legacyShirts.indexOf(member.look.shirt)
         if (old >= 0) member.look.shirt = shirts[old]
-        validate(member)
+        validate(member, true)
       }
       if (data.furniture === undefined) data.furniture = corners(data.members)
       requireValid(Array.isArray(data.furniture))
@@ -246,7 +307,7 @@ app
     for (const [name, fn] of Object.entries(actions)) {
       ipcMain.handle(name, async (event, ...args) => {
         requireValid(event.senderFrame === win.webContents.mainFrame)
-        const mutates = !['read', 'detect', 'openHelp', 'saveKey', 'submit', 'copyDraft'].includes(name)
+        const mutates = !['read', 'account', 'redeem', 'detect', 'openHelp', 'saveKey', 'submit', 'copyDraft'].includes(name)
         const previous = mutates
           ? structuredClone({ profile: office.profile, members: office.members, furniture: office.furniture, drafts: office.drafts })
           : null
@@ -260,6 +321,12 @@ app
         }
       })
     }
+    if (cloud?.hasAccount()) void refresh().then(result => {
+      if (typeof result === 'string') {
+        syncFailed = true
+        notify()
+      }
+    })
     if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL)
       return win.loadURL(process.env.ELECTRON_RENDERER_URL)
     return win.loadFile(join(__dirname, '../renderer/index.html'))

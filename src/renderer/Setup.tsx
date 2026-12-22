@@ -89,6 +89,7 @@ function Mascot() {
 }
 export function Setup() {
   const language = useOffice((s) => s.lang)
+  const cloud = useOffice(s => s.data?.cloud)
   const [step, go] = useState(0)
   const [ownerName, owner] = useState('')
   const [businessName, company] = useState('')
@@ -100,7 +101,7 @@ export function Setup() {
     roleId: 'assistant',
     look: { seed: 27, shirt: shirts[0] },
   })
-  const [defaultEngine, engine] = useState<Engine>('demo')
+  const [defaultEngine, engine] = useState<Engine>(cloud ? 'builtin' : 'demo')
   const [available, ready] = useState(true)
   const [saving, setSaving] = useState(false)
   const enabled = [true, ownerName.trim(), businessName.trim(), a.name.trim(), true, available][step]
@@ -147,7 +148,7 @@ export function Setup() {
           </div>
         </div>
         <h1>{t(titles[step])}</h1>
-        <p>{t(hints[step])}</p>
+        <p>{t(cloud && step === 5 ? 'pickCloud' : hints[step])}</p>
         <div className="options" key={step}>
           {step === 0 && (
             <Languages

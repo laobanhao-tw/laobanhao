@@ -1,13 +1,16 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { API, Office } from '../shared/model'
+import type { API, OfficeView } from '../shared/model'
 
 const api: API = {
+  account: () => ipcRenderer.invoke('account'),
+  redeem: (code) => ipcRenderer.invoke('redeem', code),
+  hireTeam: (id) => ipcRenderer.invoke('hireTeam', id),
   read: () => ipcRenderer.invoke('read'),
   detect: () => ipcRenderer.invoke('detect'),
   openHelp: (url) => ipcRenderer.invoke('openHelp', url),
   saveKey: (key) => ipcRenderer.invoke('saveKey', key),
   setup: (profile, team) => ipcRenderer.invoke('setup', profile, team),
-  settings: (lang, engine) => ipcRenderer.invoke('settings', lang, engine),
+  settings: (lang, engine, usePoints) => ipcRenderer.invoke('settings', lang, engine, usePoints),
   member: (hire, id) => ipcRenderer.invoke('member', hire, id),
   addFurniture: (kind) => ipcRenderer.invoke('addFurniture', kind),
   removeFurniture: (id) => ipcRenderer.invoke('removeFurniture', id),
@@ -16,7 +19,7 @@ const api: API = {
   copyDraft: (id, body) => ipcRenderer.invoke('copyDraft', id, body),
   draft: (id, body, status) => ipcRenderer.invoke('draft', id, body, status),
   onChange: (listener) => {
-    const receive = (_: unknown, data: Office) => listener(data)
+    const receive = (_: unknown, data: OfficeView) => listener(data)
     ipcRenderer.on('changed', receive)
     return () => {
       ipcRenderer.removeListener('changed', receive)

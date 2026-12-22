@@ -1,4 +1,6 @@
-export const engines = ['demo', 'claude', 'chatgpt', 'antigravity', 'deepseek'] as const
+import type { Account, CloudView } from './cloud'
+
+export const engines = ['builtin', 'demo', 'claude', 'chatgpt', 'antigravity', 'deepseek'] as const
 export const kinds = ['retail', 'online', 'shopee', 'restaurant', 'beauty', 'tutoring', 'clinic', 'studio', 'services', 'other'] as const
 export const furnishings = ['plant', 'sofa', 'bookshelf', 'dispenser', 'whiteboard', 'rug'] as const
 export const helpPages = {
@@ -21,7 +23,7 @@ export const legacyShirts = [
   '#324250',
 ]
 export type Engine = (typeof engines)[number]
-export type Availability = Record<Engine, boolean>
+export type Availability = Record<Exclude<Engine, 'builtin'>, boolean> & { builtin?: boolean }
 export type Language = 'zh-TW' | 'en'
 export type Profile = {
   ownerName: string
@@ -29,6 +31,7 @@ export type Profile = {
   businessKind: (typeof kinds)[number]
   language: Language
   defaultEngine: Engine
+  usePoints?: boolean
 }
 export type Look = { seed: number; shirt: string }
 export type Tile = { x: number; y: number }
@@ -39,6 +42,7 @@ export type Status = 'working' | 'done' | 'problem'
 export type Failure = {
   engine: Engine
   kind: 'engineMissing' | 'engineSignIn' | 'engineProvider' | 'engineTimeout' | 'engineEmpty' | 'engineKey'
+    | 'allowanceAccount' | 'allowanceGlobal' | 'cloudBusy' | 'tooLong' | 'badCode' | 'redeemSlow'
 }
 export type Step = {
   memberId: string
@@ -66,13 +70,17 @@ export type Draft = {
   status: 'new' | 'approved' | 'dismissed'
 }
 export type Office = { profile: Profile | null; members: Member[]; furniture: Decoration[]; tasks: Task[]; drafts: Draft[] }
+export type OfficeView = Office & { cloud?: CloudView }
 export type API = {
-  read(): Promise<Office>
+  account(): Promise<Account | Failure['kind']>
+  redeem(code: string): Promise<Account | Failure['kind']>
+  hireTeam(packId: string): Promise<void>
+  read(): Promise<OfficeView>
   detect(): Promise<Availability>
   openHelp(url: string): Promise<void>
   saveKey(key: string): Promise<void>
   setup(profile: Profile, team: Hire[]): Promise<void>
-  settings(language: Language, engine: Engine): Promise<void>
+  settings(language: Language, engine: Engine, usePoints?: boolean): Promise<void>
   member(hire: Hire, id?: string): Promise<void>
   addFurniture(kind: Decoration['kind']): Promise<void>
   removeFurniture(id: string): Promise<void>
@@ -80,7 +88,7 @@ export type API = {
   submit(text: string): Promise<void>
   copyDraft(id: string, body: string): Promise<void>
   draft(id: string, body: string, status: Draft['status']): Promise<void>
-  onChange(listener: (office: Office) => void): () => void
+  onChange(listener: (office: OfficeView) => void): () => void
 }
 declare global {
   interface Window {

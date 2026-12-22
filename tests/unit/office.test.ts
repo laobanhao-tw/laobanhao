@@ -100,7 +100,7 @@ it('names all business kinds, furnishings and setup actions in both languages', 
   for (const locale of [en, zh]) {
     for (const key of [...kinds, ...furnishings]) expect(locale[key].trim()).toBeTruthy()
     for (const id of engines) {
-      if (id === 'demo') continue
+      if (id === 'demo' || id === 'builtin') continue
       expect(locale[`open_${id}`].trim()).toBeTruthy()
       expect(locale[`help_${id}`].split('\n').length).toBeGreaterThanOrEqual(2)
     }

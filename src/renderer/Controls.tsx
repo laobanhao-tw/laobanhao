@@ -106,6 +106,7 @@ export function Appearance({ value, change }: { value: Look; change: (v: Look) =
 }
 export function Identity({ value, change }: { value: Hire; change: (h: Hire) => void }) {
   const lang = useOffice((s) => s.lang)
+  const packs = useOffice(s => s.data?.cloud?.packs)
   return (
     <>
       <label>
@@ -123,6 +124,11 @@ export function Identity({ value, change }: { value: Hire; change: (h: Hire) => 
                   {r.name[lang]}
                 </option>
               ))}
+            {packs?.map(p => (
+              <optgroup label={p.name[lang]} key={p.id}>
+                {p.roles.map(r => <option key={r.id} value={r.id}>{r.name[lang]}</option>)}
+              </optgroup>
+            ))}
           </select>
         </label>
       )}
@@ -134,11 +140,14 @@ export function Engines({
   value,
   change,
   ready,
+  settings,
 }: {
+  settings?: boolean
   value: Engine
   change: (e: Engine) => void
   ready: (r: boolean) => void
 }) {
+  const cloud = useOffice(s => s.data?.cloud)
   const [available, set] = useState<Availability>()
   const [key, setKey] = useState('')
   const [checked, mark] = useState<Engine>()
@@ -150,16 +159,16 @@ export function Engines({
   useEffect(() => ready(value === 'demo' || !!available?.[value]), [value, available, ready])
   return (
     <div className="engines">
-      {engines.map((id) => (
+      {engines.filter(id => cloud || id !== 'builtin').map((id) => (
         <div className="engine" key={id}>
           <button aria-pressed={id === value} onClick={() => { change(id); mark(undefined) }}>
             <span>
-              <b>{t(id)}</b>
-              {id !== 'demo' && available?.[id] && <small>{t(id === 'deepseek' ? 'savedKey' : 'ready')}</small>}
+              <b>{t(cloud && id === 'demo' ? 'play' : id)}</b>
+              {id !== 'demo' && id !== 'builtin' && available?.[id] && <small>{t(id === 'deepseek' ? 'savedKey' : 'ready')}</small>}
             </span>
             <span>{t(`about_${id}`)}</span>
           </button>
-          {id !== 'demo' && value === id && (
+          {id !== 'demo' && id !== 'builtin' && value === id && (
             <div className="help">
               <ol>
                 {t(`help_${id}`).split('\n').map((step) => <li key={step}>{step}</li>)}
@@ -200,13 +209,13 @@ export function Engines({
                   : available[id] ? t('ready') : t('missing'))}
               </div>
               {checked === id && !available?.[id] && id !== 'deepseek' && (
-                <p>{t('toolHelp', { tool: { claude: 'Claude Code', chatgpt: 'Codex', antigravity: 'Antigravity (agy)' }[id] })}</p>
+                <p>{t('toolHelp', { demo: t(cloud ? 'play' : 'demo'), tool: { claude: 'Claude Code', chatgpt: 'Codex', antigravity: 'Antigravity (agy)' }[id] })}</p>
               )}
             </div>
           )}
         </div>
       ))}
-      <p className="hint">{t('privacy')}</p>
+      {!cloud || (value !== 'demo' && !(settings && value === 'builtin')) ? <p className="hint">{t(value === 'builtin' ? 'cloudPrivacy' : 'privacy', { demo: t(cloud ? 'play' : 'demo') })}</p> : null}
     </div>
   )
 }

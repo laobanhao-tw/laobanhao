@@ -3,7 +3,7 @@ import { useRef, useState, type ButtonHTMLAttributes, type PointerEvent } from '
 import { floorSize, free } from './grid'
 import { DeskArt } from './DeskArt'
 import { Teammate } from './Teammate'
-import { role } from '../../shared/roles'
+import { findRole } from '../../shared/roles'
 import { furnishings, type Decoration, type Member, type Task, type Tile } from '../../shared/model'
 import { act, t, useOffice } from '../state'
 
@@ -35,6 +35,7 @@ export function Floor({
   edit: (m: Member) => void
 }) {
   const lang = useOffice((s) => s.lang)
+  const packs = useOffice(s => s.data?.cloud?.packs)
   const [arrange, toggle] = useState(false)
   const [target, highlight] = useState<Tile>()
   const grid = useRef<HTMLDivElement>(null)
@@ -154,7 +155,7 @@ export function Floor({
             {target && <div className="target" style={cell(target)} />}
             {members.map((m, index) => {
               const s = status(m, task)
-              const job = role(m.roleId).name[lang]
+              const job = findRole(m.roleId, packs)?.name[lang] ?? m.name
               return (
                 <button
                   key={m.id}

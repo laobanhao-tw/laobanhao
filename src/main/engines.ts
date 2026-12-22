@@ -5,9 +5,21 @@ import { posix, win32 } from 'node:path'
 import { helpPages } from '../shared/model'
 import type { Availability, Engine, Failure } from '../shared/model'
 
-// Only the exact setup pages can be handed to the operating system.
-export function allowedHelpPage(url: string) {
-  return Object.values(helpPages).includes(url) || url === 'https://chatgpt.com/codex'
+export function safeBase(value: string) {
+  const url = new URL(value)
+  const local = url.hostname === '127.0.0.1' || url.hostname === 'localhost'
+  if (url.username || url.password || (url.protocol !== 'https:' && !(local && url.protocol === 'http:')))
+    throw Error('Invalid service URL')
+  return url
+}
+
+export function allowedHelpPage(url: string, site = '') {
+  if (Object.values(helpPages).includes(url) || url === 'https://chatgpt.com/codex') return true
+  try {
+    return !!site && safeBase(url).origin === safeBase(site).origin
+  } catch {
+    return false
+  }
 }
 
 const commands = {
@@ -64,7 +76,7 @@ export function detectEngines(saved: boolean, find = toolSearch().find): Availab
   }
 }
 
-type Call = { prompt: string; cwd: string; demo: () => string; key: () => string }
+type Call = { prompt: string; cwd: string; demo: () => string; key: () => string; builtin?: () => Promise<string> }
 function command(
   { binary, args }: (typeof commands)[keyof typeof commands],
   { prompt, cwd }: Call,
@@ -140,6 +152,10 @@ export async function runEngine(id: Engine, call: Call, start = spawn, tools = t
   if (id === 'demo') {
     await new Promise((resolve) => setTimeout(resolve, 300))
     return call.demo()
+  }
+  if (id === 'builtin') {
+    if (!call.builtin) throw new EngineError('engineMissing')
+    return call.builtin()
   }
   if (id === 'deepseek') return deepseek(call)
   return command(commands[id], call, start, tools)

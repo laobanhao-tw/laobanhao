@@ -1,0 +1,52 @@
+[
+  {
+    "id": "weekend-sale",
+    "title": { "zh-TW": "週末優惠", "en": "Weekend sale" },
+    "prompt": {
+      "zh-TW": "幫我寫一篇週末優惠貼文，介紹【商品】和【優惠內容】，提醒大家活動到【日期】為止，最後邀請大家來逛逛。",
+      "en": "Write a friendly weekend sale post about [product] and [offer]. Mention that it ends on [date] and invite people to stop by."
+    }
+  },
+  {
+    "id": "late-delivery",
+    "title": { "zh-TW": "到貨延誤", "en": "Late delivery" },
+    "prompt": {
+      "zh-TW": "客人反映包裹還沒到，請幫我寫一段有禮貌的回覆，先為讓對方久等致歉，再說明會查詢進度，請不要承諾到貨日期。",
+      "en": "A customer says their parcel is late. Write a polite reply apologizing for the wait and offering to check on it. Avoid promising a delivery date."
+    }
+  },
+  {
+    "id": "line-launch",
+    "roleId": "line",
+    "title": { "zh-TW": "LINE 新品推播", "en": "LINE launch" },
+    "prompt": {
+      "zh-TW": "幫我寫一則 LINE 新品推播，介紹【新品名稱】最吸引人的特色【特色】，最後告訴客人怎麼訂購【訂購方式】，限 100 字內。",
+      "en": "Draft a LINE broadcast introducing [new product]. Highlight [key feature] and tell customers how to order [ordering details]. Keep it under 60 words."
+    }
+  },
+  {
+    "id": "weekly-list",
+    "roleId": "admin",
+    "title": { "zh-TW": "本週待辦", "en": "Weekly to-dos" },
+    "prompt": {
+      "zh-TW": "請把這些筆記整理成本週待辦清單，依照急迫程度排列，列出負責人和期限，不確定的地方請標示待確認。【貼上筆記】",
+      "en": "Turn these notes into a weekly to-do list, most urgent first. Include who is responsible and when each item is due. Flag any missing details. [Paste notes here]"
+    }
+  },
+  {
+    "id": "thank-you",
+    "title": { "zh-TW": "感謝熟客", "en": "Thank a regular" },
+    "prompt": {
+      "zh-TW": "幫我寫一段簡短的感謝訊息，謝謝熟客再次選購【商品】，語氣像平常聊天，順便提醒有問題都可以找我們。",
+      "en": "Write a short, warm note thanking a returning customer for choosing [product] again. Let them know we’re here if they have any questions."
+    }
+  },
+  {
+    "id": "holiday-hours",
+    "title": { "zh-TW": "連假店休", "en": "Holiday hours" },
+    "prompt": {
+      "zh-TW": "請幫我寫一則連假店休公告，從【開始日期】休到【結束日期】，【恢復日期】開始正常營業，提醒客人提前安排取貨。",
+      "en": "Write a holiday notice. We’ll be closed from [start date] through [end date] and reopen on [date]. Remind customers to plan pickups ahead."
+    }
+  }
+]

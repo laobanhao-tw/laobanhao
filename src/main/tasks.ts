@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { translate, type Key } from '../shared/i18n'
-import { role } from '../shared/roles'
+import { findRole, role, roles } from '../shared/roles'
 import { EngineError } from './engines'
-import type { Failure, Member, Office, Task } from '../shared/model'
+import type { Failure, Member, OfficeView, Task } from '../shared/model'
 
 type Assignment = { to: string; instruction: string }
 export function parsePlan(raw: string, ids: string[]): Assignment[] {
@@ -58,15 +58,16 @@ function failure(member: Member, error: unknown): Failure {
   return { engine: member.engine, kind: error instanceof EngineError ? error.kind : 'engineProvider' }
 }
 
-export async function perform(office: Office, task: Task, ask: Ask, save: () => void) {
+export async function perform(office: OfficeView, task: Task, ask: Ask, save: () => void) {
   const p = office.profile!
   const lang = p.language
-  const team = [...office.members]
+  const packs = office.cloud?.packs
+  const team = office.members.filter(m => findRole(m.roleId, packs))
   const boss = team.find((m) => m.isAssistant)!
   const t = (key: Key, vars = {}) => translate(lang, key, vars)
   const context = (m: Member) =>
     [
-      role(m.roleId).instructions[lang],
+      role(m.roleId, packs).instructions[lang],
       'Only return text. Do not use tools, post or send anything. Avoid em dashes and do not open with the owner’s name followed by a comma.',
       'Answer in ' + lang,
       JSON.stringify({ owner: p.ownerName, business: p.businessName, kind: p.businessKind }),
@@ -78,7 +79,7 @@ export async function perform(office: Office, task: Task, ask: Ask, save: () => 
         [
           context(boss),
           'Return only a non-empty JSON array of {"to":"member id","instruction":"specific work"}.',
-          JSON.stringify(team.map((m) => ({ id: m.id, role: role(m.roleId).summary[lang] }))),
+          JSON.stringify(team.map((m) => ({ id: m.id, role: role(m.roleId, packs).summary[lang] }))),
           task.text,
         ].join('\n'),
         () => demoPlan(team, task.text),
@@ -96,12 +97,12 @@ export async function perform(office: Office, task: Task, ask: Ask, save: () => 
   task.steps = plan.map((a) => ({ memberId: a.to, instruction: a.instruction, status: 'idle', result: '' }))
   for (const step of task.steps) {
     const member = team.find((m) => m.id === step.memberId)!
-    const job = role(member.roleId)
+    const job = role(member.roleId, packs)
     step.status = 'working'
     save()
     try {
       step.result = await ask(member, context(member) + '\n' + step.instruction, () => {
-        const key = job.department === 'social' ? 'sampleSocial' : (('sample_' + job.id) as Key)
+        const key = job.department === 'social' ? 'sampleSocial' : (('sample_' + (roles.includes(job) ? job.id : 'assistant')) as Key)
         return t(key, { business: p.businessName, subject: step.instruction, channel: job.channel ?? '' })
       })
       step.status = 'done'

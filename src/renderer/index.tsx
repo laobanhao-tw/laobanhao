@@ -1,6 +1,7 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { createRoot } from 'react-dom/client'
 import { shirts, type Office, type Failure, type Draft, type Hire, type Member, type Profile } from '../shared/model'
+import { Jobs, Points, Problem } from './Cloud'
 import { Setup } from './Setup'
 import { Floor } from './office/Floor'
 import { freshSeed, Person } from './look/Person'
@@ -9,6 +10,7 @@ import { act, report, t, update, useOffice } from './state'
 
 type Close = { close: () => void }
 function Editor({ member, profile, close }: { member?: Member; profile: Profile } & Close) {
+  const office = useOffice(s => s.data!)
   const [data, set] = useState<Hire>(() =>
     member ?? {
       name: '',
@@ -20,6 +22,15 @@ function Editor({ member, profile, close }: { member?: Member; profile: Profile 
   const [available, ready] = useState(false)
   return (
     <Modal title={t(member ? 'edit' : 'hire')} close={close}>
+      {!member && office.cloud?.packs.map(pack => pack.businessKind && pack.suggested?.length ? (
+        <section className="suggestion" key={pack.id}>
+          <strong>{pack.name[profile.language]}</strong>
+          <button disabled={pack.suggested.every(id => office.members.some(m => m.roleId === id))}
+            onClick={async () => { if (await act(window.office.hireTeam(pack.id))) close() }}>
+            {t('packTeam')}
+          </button>
+        </section>
+      ) : null)}
       <Identity value={data} change={set} />
       <h3>{t('engine')}</h3>
       <Engines value={data.engine} change={(engine) => set({ ...data, engine })} ready={ready} />
@@ -39,22 +50,25 @@ function Editor({ member, profile, close }: { member?: Member; profile: Profile 
   )
 }
 function Settings({ profile, close }: { profile: Profile } & Close) {
+  const cloud = useOffice(s => s.data?.cloud)
+  const [points, prefer] = useState(!!profile.usePoints)
   const [engine, change] = useState(profile.defaultEngine)
   const [lang, language] = useState(profile.language)
   const [available, ready] = useState(false)
   return (
     <Modal title={t('settings')} close={close}>
+      {cloud && <Points value={points} change={prefer} />}
       <h3>{t('language')}</h3>
       <Languages value={lang} change={language} />
       <h3>{t('defaultEngine')}</h3>
-      <Engines value={engine} change={change} ready={ready} />
+      <Engines value={engine} change={change} ready={ready} settings />
       <footer>
         <button onClick={close}>{t('cancel')}</button>
         <button
           className="primary"
           disabled={!available}
           onClick={async () => {
-            if (await act(window.office.settings(lang, engine))) close()
+            if (await act(window.office.settings(lang, engine, cloud ? points : undefined))) close()
           }}
         >
           {t('save')}
@@ -81,7 +95,7 @@ function History({ data, close }: { data: Office } & Close) {
             <section key={i}>
               <strong>{data.members.find((m) => m.id === step.memberId)?.name}</strong> · {t(step.status)}
               <p>{step.instruction}</p>
-              {step.failure && <p role="alert">{failureMessage(step.failure)}</p>}
+              {step.failure && <Problem failure={step.failure} />}
               <div className="body">{step.result}</div>
             </section>
           ))}
@@ -91,7 +105,7 @@ function History({ data, close }: { data: Office } & Close) {
             </p>
           )}
           {task.status === 'problem' && !task.steps.some((s) => s.failure) && (
-            <p role="alert">{failureMessage(task.failure)}</p>
+            <Problem failure={task.failure} />
           )}
         </article>
       ))}
@@ -207,7 +221,7 @@ function Inbox({ data }: { data: Office }) {
       </div>
       <div className="cards">
         {failures.map((failure, i) => (
-          <p key={i} role="alert">{failureMessage(failure)}</p>
+          <Problem key={i} failure={failure} />
         ))}
         {visible.map((d) => (
           <DraftCard key={d.id} member={data.members.find((m) => m.id === d.memberId)!} draft={d} />
@@ -255,6 +269,8 @@ function Desktop({ data }: { data: Office }) {
   const profile = data.profile!
   const [panel, set] = useState<'hire' | 'tasks' | 'settings' | Member>()
   const [text, write] = useState('')
+  const box = useRef<HTMLTextAreaElement>(null)
+  const cloud = useOffice(s => s.data?.cloud)
   const task = data.tasks[0]
   const busy = task?.status === 'working'
   const assistant = data.members.find((m) => m.isAssistant)!
@@ -285,7 +301,7 @@ function Desktop({ data }: { data: Office }) {
               <Person {...assistant.look} />
               <h3>{t('ask')}</h3>
               <small>
-                {assistant.name} · {t(assistant.engine)}
+                {assistant.name} · {t(cloud && assistant.engine === 'demo' ? 'play' : assistant.engine)}
               </small>
             </div>
             <div aria-live="polite">
@@ -297,8 +313,11 @@ function Desktop({ data }: { data: Office }) {
                 </p>
               )}
             </div>
+            {cloud?.packError && <p role="alert">{t('packError')}</p>}
+            <Jobs fill={value => { write(value); box.current?.focus() }} />
             <div className="row">
               <textarea
+                ref={box}
                 rows={2}
                 aria-label={t('ask')}
                 placeholder={t('placeholder')}
