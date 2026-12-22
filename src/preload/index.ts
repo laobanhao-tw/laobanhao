@@ -2,6 +2,13 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { API, OfficeView } from '../shared/model'
 
 const api: API = {
+  bankHost: url => ipcRenderer.invoke('bankHost', url),
+  finance: action => ipcRenderer.invoke('finance', action),
+  onBankPreview: listener => {
+    const receive = (_: unknown, rows: Parameters<typeof listener>[0]) => listener(rows)
+    ipcRenderer.on('bank-preview', receive)
+    return () => { ipcRenderer.removeListener('bank-preview', receive) }
+  },
   line: action => ipcRenderer.invoke('line', action),
   account: () => ipcRenderer.invoke('account'),
   redeem: (code) => ipcRenderer.invoke('redeem', code),

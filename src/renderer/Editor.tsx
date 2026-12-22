@@ -4,6 +4,8 @@ import {
   type Availability, type Engine, type Hire, type Member, type Profile,
 } from '../shared/model'
 import { findRole } from '../shared/roles'
+import { bookkeeper } from '../shared/finance'
+import { openFinance } from './Finance'
 import { Appearance, Modal } from './Controls'
 import { RolePicker } from './RolePicker'
 import { freshSeed } from './look/Person'
@@ -40,6 +42,8 @@ export function Editor({ member, profile, close }: { member?: Member; profile: P
 
   return (
     <Modal title={t(member ? 'edit' : 'hire')} close={close} wide>
+      {window.office.finance && member && bookkeeper(office).id === member.id &&
+        <button onClick={() => openFinance()}>{t('finance')}</button>}
       {!member && office.cloud?.packs.map(pack => {
         if (!pack.businessKind || !pack.suggested?.length) return null
         const needed = new Set(pack.suggested.filter(id => !office.members.some(m => m.roleId === id))).size

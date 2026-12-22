@@ -1,6 +1,10 @@
 /// <reference types="electron-vite/node" />
 import { app, BrowserWindow, clipboard, dialog, ipcMain, net, safeStorage, session, shell } from 'electron'
 import { autoUpdater } from 'electron-updater'
+import { financeStore } from './finance'
+import { bankTest, bankUrl } from './bankGuard'
+import { openBank } from './bank'
+import { bookkeeper } from '../shared/finance'
 import { updates } from './updater'
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -37,7 +41,7 @@ let lang: Language = 'zh-TW'
 app
   .whenReady()
   .then(() => {
-    const { actions, officeView, notify, start } = createOffice({
+    const { actions, officeView, notify, start, receipt } = createOffice({
       cloud, store, pricing: site && site + '/pricing/',
       load: () => existsSync(file) ? readFileSync(file, 'utf8') : null,
       save: json => write(file, json),
@@ -102,7 +106,10 @@ app
         return response === 1
       })
     if (cloud) line = lineClient(root, safeStorage, cloud, base, lineBase(app.isPackaged), officeView, key, () => net.isOnline(), notify)
-    win.on('closed', () => line?.stop())
+    const test = bankTest(app.isPackaged)
+    const finance = financeStore(root, safeStorage, test)
+    let bank: BrowserWindow | undefined
+    win.on('closed', () => { line?.stop(); bank?.destroy() })
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     win.webContents.on('will-navigate', (event) => event.preventDefault())
     session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
@@ -112,6 +119,35 @@ app
     })
     const handlers: Omit<API, 'onChange'> = {
       ...shared,
+      async bankHost(url) {
+        const bank = bankUrl(url, test)
+        requireValid(officeView().profile && bank && !bank.url.search && !bank.url.hash)
+        return bank.url.hostname
+      },
+      async finance(action) {
+        const data = officeView()
+        requireValid(data.profile)
+        const language = data.profile.language
+        const result = finance(action, id => !!line?.view()?.items.some(item => item.id === id && item.status === 'new'))
+        if (action.type === 'clear' || action.type === 'disable') bank?.destroy()
+        if (action.type === 'address' || action.type === 'open') {
+          if (action.type === 'address') bank?.destroy()
+          if (bank) bank.focus()
+          else {
+            bank = openBank(result.address!, test, language, rows => {
+              if (!win.isDestroyed()) { win.webContents.send('bank-preview', rows); win.focus() }
+            })
+            bank.once('closed', () => { bank = undefined })
+          }
+        }
+        if (action.type === 'receipt') {
+          const entry = result.entries.find(e => e.id === action.id)!
+          const body = translate(language, 'receiptText')
+          if (entry.lineId) requireValid(line?.receipt(entry.lineId, body))
+          else await receipt(bookkeeper(data).id, translate(language, 'receiptTitle'), body)
+        }
+        return result
+      },
       async line(action) {
         requireValid(line && officeView().profile)
         return line.action(action)

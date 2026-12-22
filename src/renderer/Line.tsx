@@ -1,3 +1,4 @@
+import { openFinance } from './Finance'
 import { useEffect, useState } from 'react'
 import { helpPages, type Draft, type LineAction, type LineIssue, type LineItem, type LineSent, type LineView } from '../shared/model'
 import { Modal } from './Controls'
@@ -123,6 +124,7 @@ export function LineCard({ item, line }: { item: LineItem; line: LineView }) {
   const [edited, edit] = useState<string>()
   const [now, update] = useState(Date.now)
   const member = useOffice(s => s.data?.members.find(m => m.id === item.memberId))
+  useEffect(() => edit(undefined), [item.draft])
   const text = edited ?? item.draft
   const free = item.replyUntil > now
   const open = item.status === 'new'
@@ -135,6 +137,7 @@ export function LineCard({ item, line }: { item: LineItem; line: LineView }) {
   return <article className="card line-card">
     <strong>LINE · <bdi>{item.name}</bdi></strong>
     <p className="body" dir="auto">{item.message}</p>
+    {open && <button className="link" onClick={() => openFinance(item)}>{t('paymentLine')}</button>}
     {item.drafting ? <p role="status">{t('progress')}</p> : <>
       {open ? <label>{member?.name} · {t('draft')}
         <textarea rows={4} aria-label={t('draft')} value={text} maxLength={5000} onChange={e => edit(e.target.value)} />

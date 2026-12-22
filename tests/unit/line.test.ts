@@ -322,3 +322,45 @@ it('reserves the last eight server seconds for a holding reply while the model i
     expect(client.view()!.items[0]).toMatchObject({ draft: answer, replyUntil: 0 })
   } finally { client.stop(); rmSync(dir, { recursive: true, force: true }) }
 })
+
+it('still asks the AI to draft price and how-to-pay questions, and never sends a transfer claim by itself', async () => {
+  const { fake, dir, client, poll } = setup()
+  try {
+    await client.action(connect)
+    fake.enqueue([{ id: 'price', text: '請問這個是 350 元嗎？' }])
+    await poll()
+    expect(fake.prompts).toHaveLength(1)
+    expect(fake.sent.map(d => d.text)).toEqual([answer])
+    fake.enqueue([{ id: 'paid', text: '我剛剛轉帳 350 元了' }])
+    await poll()
+    expect(fake.prompts).toHaveLength(2)
+    expect(fake.sent.filter(d => d.text === answer)).toHaveLength(1)
+  } finally { client.stop(); rmSync(dir, { recursive: true, force: true }) }
+})
+
+it('keeps payment notices out of automatic replies and later prompts, and drafts a receipt without sending', async () => {
+  const { fake, dir, client, poll, restart } = setup()
+  let live = client
+  try {
+    await client.action(connect)
+    fake.enqueue([{ id: 'transfer', text: '已轉帳 NT$1,280，帳號末5碼 04871' }])
+    await poll()
+    expect(fake.prompts).toEqual([])
+    expect(fake.sent).toEqual([])
+    const id = client.view()!.items[0].id
+    const receipt = '已收到您的款項，謝謝！'
+    expect(client.receipt(id, receipt)).toBe(true)
+    live = restart()
+    expect(live.view()?.items[0]).toMatchObject({ id, draft: receipt, status: 'new' })
+    fake.enqueue([{ id: 'next', text: routine }])
+    await poll()
+    expect(fake.prompts).toHaveLength(1)
+    expect(fake.prompts[0]).not.toMatch(/04871|1,280/)
+    expect(fake.sent.map(d => d.text)).toEqual([answer])
+    expect(await live.action({ type: 'send', id, route: 'reply', text: receipt })).toBeUndefined()
+    expect(fake.sent.at(-1)?.text).toBe(receipt)
+    expect(live.receipt(id, receipt)).toBe(true)
+    expect(live.view()?.items[0]).toMatchObject({ id, draft: receipt, replyUntil: 0 })
+    expect(fake.sent).toHaveLength(2)
+  } finally { live.stop(); rmSync(dir, { recursive: true, force: true }) }
+})

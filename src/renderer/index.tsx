@@ -6,6 +6,7 @@ import { channelLabel } from '../shared/i18n'
 import { DesktopOnly, InstallHelp, ReloadBar, web } from './Phone'
 import { Jobs, Points, Problem } from './Cloud'
 import { Broadcast, LineCard, LineSettings, LineStatus, SentCard } from './Line'
+import { Finance, openFinance } from './Finance'
 import { Editor } from './Editor'
 import { Setup } from './Setup'
 import { Floor } from './office/Floor'
@@ -71,6 +72,7 @@ function Settings({ profile, close }: { profile: Profile } & Close) {
   const [available, ready] = useState(false)
   return (
     <Modal title={t('settings')} close={close}>
+      {!web && <button className="line-connect" onClick={() => openFinance()}>{t('finance')}</button>}
       {web && <InstallHelp />}
       {web && <DesktopOnly line />}
       {!web && cloud && <button className="line-connect" onClick={() => showLine(true)}>{t('lineConnect')}</button>}
@@ -420,6 +422,7 @@ function Desktop({ data }: { data: OfficeView }) {
         {software && (software.status === 'ready' || software.status === 'manual') && dismissed !== software.version &&
           <SoftwareUpdate dismiss={() => dismiss(software.version)} />}
       </div>
+      {!web && <Finance />}
       {panel === 'settings' && <Settings profile={profile} close={close} />}
       {panel === 'tasks' && <History data={data} close={close} />}
       {panel === 'hire' && full && <FullOffice data={data} edit={set} close={close} />}

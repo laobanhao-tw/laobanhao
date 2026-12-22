@@ -1183,3 +1183,37 @@ aside:has(.line-today) .tabs button { font-size: 15px; padding-inline: 2px }
   header:has(.line-status) nav button { padding-inline: 9px }
   header:has(.line-status) .languages { margin-left: 0 }
 }
+
+dialog.wide:has(> .finance, > .finance-table) { width: min(1020px, 94vw); max-height: 92dvh }
+.finance { overflow-wrap: anywhere; font-variant-numeric: tabular-nums }
+.finance input[type=file] { display: none }
+.finance > p, .finance dialog p { margin-bottom: 16px }
+.finance .tabs { margin-bottom: 20px }
+.finance .tabs button { flex: none; padding-inline: 24px }
+.finance-line { display: flex; align-items: center; gap: 14px; flex-wrap: wrap }
+.finance-tools { margin-bottom: 20px; gap: 10px }
+.finance-row { border-top: 1px solid var(--line); padding-block: 16px }
+.finance-row > .finance-line + .finance-line { margin-top: 6px }
+.finance-row .actions { margin: 0 0 0 auto; flex-wrap: wrap; max-width: 100% }
+.finance-row .actions button { max-width: 100%; text-overflow: ellipsis; overflow: hidden; display: block }
+.finance-row > .actions { justify-content: start; margin-top: 8px }
+.finance-row b { margin-left: auto }
+.finance-row small, .finance-row time, .finance-later { font-size: 15px }
+.finance-row .payment-possible, .finance-delete { color: var(--orange) }
+.payment-paid { color: var(--teal) }
+.finance .finance-later { border-top: 1px solid var(--line); padding-top: 16px; margin: 18px 0 0 }
+.finance-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px }
+.finance-pair label { margin: 0 0 6px }
+.finance-check { display: flex; align-items: flex-start; gap: 14px; padding: 16px 0; margin: 0; border-top: 1px solid var(--line); font-weight: 500 }
+.finance input[type=checkbox] { accent-color: var(--teal); width: 20px; height: 20px; flex: none; margin: 3px 0 0 }
+.finance [role=switch] { margin-block: 12px }
+.finance [role=switch]::before { content: ''; width: 32px; height: 18px; border-radius: 12px; background: radial-gradient(circle at 9px, white 6px, transparent 7px) var(--muted) }
+.finance [aria-checked=true]::before { background: radial-gradient(circle at 23px, white 6px, transparent 7px) var(--teal) }
+.finance footer { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 16px }
+.finance-table { border-collapse: collapse; width: 100%; text-align: left }
+.finance-table th { color: var(--muted); font-weight: 500; white-space: nowrap }
+.finance-table :is(td,th) { padding: 12px; border-bottom: 1px solid var(--line) }
+.finance-table td:first-child, .finance-table td:nth-child(2), .finance-table td:nth-child(3) { white-space: nowrap }
+.finance-table tr:has(:checked) { background: #f2f8f3 }
+.bank-host { display: block; font-size: 28px; line-height: 1.4; direction: ltr }
+.finance-count { position: absolute; right: 5%; top: 5%; z-index: 4; min-width: 23px; border-radius: 14px; padding: 2px 5px; background: var(--orange); color: white; font-size: 14px }

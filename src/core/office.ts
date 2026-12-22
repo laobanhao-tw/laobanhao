@@ -329,5 +329,8 @@ export function createOffice(host: Host) {
       }
     })
   }
-  return { actions, officeView, notify, start }
+  const receipt = persist((memberId: string, title: string, body: string) => {
+    office.drafts.unshift({ id: crypto.randomUUID(), taskId: '', memberId, title, body, status: 'new' })
+  })
+  return { actions, officeView, notify, start, receipt }
 }

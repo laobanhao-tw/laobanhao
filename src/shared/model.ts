@@ -1,3 +1,5 @@
+import type { FinanceAction, FinanceView } from './finance'
+import type { DepositRow } from './deposits'
 import type { Account, CloudView } from './cloud'
 
 export const engines = ['builtin', 'demo', 'claude', 'chatgpt', 'antigravity', 'deepseek'] as const
@@ -124,6 +126,9 @@ export type LineAction =
   | { type: 'broadcast'; id: string; text: string }
 export type OfficeView = Office & { line?: LineView; pricing?: string; cloud?: CloudView; currentVersion?: string; update?: UpdateState }
 export type API = {
+  bankHost?(url: string): Promise<string>
+  finance?(action: FinanceAction): Promise<FinanceView>
+  onBankPreview?(receive: (rows: DepositRow[]) => void): () => void
   line(action: LineAction): Promise<LineIssue | undefined>
   account(): Promise<Account | Failure['kind']>
   redeem(code: string): Promise<Account | Failure['kind']>

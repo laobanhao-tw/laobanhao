@@ -1,7 +1,7 @@
 {
   "name": "laobanhao",
   "productName": "老闆好",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "A desktop office for drafting small-business work",
   "author": "Laobanhao contributors",
@@ -17,7 +17,7 @@
     "dist:win": "npm run build && electron-builder --win nsis --publish never",
     "typecheck": "tsc --noEmit",
     "test": "vitest run tests/unit",
-    "screenshots": "npm run build && playwright test office.spec.ts cloud.spec.ts update.spec.ts --trace off",
+    "screenshots": "npm run build && playwright test office.spec.ts cloud.spec.ts update.spec.ts finance.spec.ts --trace off",
     "e2e": "npm run build && playwright test --trace off"
   },
   "dependencies": {
@@ -25,7 +25,8 @@
     "i18next": "^25.3.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "zustand": "^5.0.6"
+    "zustand": "^5.0.6",
+    "tldts": "7.4.26"
   },
   "devDependencies": {
     "@playwright/test": "^1.55.0",

@@ -41,6 +41,8 @@
 
 手機版可用內建 AI 和示範版，手機和電腦的辦公室目前各自獨立。資料存在這支手機的瀏覽器，清除網站資料也會清掉辦公室，剩餘點數可能無法取回。
 
+![手機版的辦公室，下方有辦公室、草稿和設定三個分頁](docs/screenshots/phone-office.png)
+
 ## 下載與安裝
 
 開啟 [GitHub 版本下載](https://github.com/laobanhao-tw/laobanhao/releases/latest)，展開 **Assets（下載檔案）**。如果還沒有看到安裝檔，請等新版上架。
@@ -103,7 +105,7 @@
 到「設定」點「連接 LINE 官方帳號」，接上你自己的帳號。可以選「自動回覆」或「我來按傳送」。
 
 - 選「自動回覆」時，常見問題會在一分鐘內自動回覆，這種回覆 LINE 不收費。
-- 提到退款、付款、客訴、健康、法律，或夥伴判斷缺少店家資訊的問題，客人會先收到一則簡短的「已收到」通知（每位客人每 30 分鐘最多一次），再等你處理。
+- 提到退款、客訴、健康、法律，或夥伴判斷缺少店家資訊的問題，客人會先收到一則簡短的「已收到」通知（每位客人每 30 分鐘最多一次），再等你處理。
 - 自動回覆的常見問題有上限，每位客人每天 8 則、全部每天 300 則。
 - 打開「暫停」就會停止所有傳送。
 - 每一則自動回覆都列在「已傳送」並標上「自動」，方便你檢查。
@@ -118,6 +120,27 @@
 ![需要你看裡等你按傳送的 LINE 訊息和草稿](docs/screenshots/line-inbox.png)
 
 ![已傳送裡標上自動的 LINE 回覆](docs/screenshots/line-auto.png)
+
+## 財務夥伴幫你對帳
+
+桌面版點記帳幫手的辦公桌，再選「收款核對」。還沒聘請記帳幫手時，從助理的辦公桌或「設定」進入。
+
+1. 在「待收款」記下客人或訂單名稱、金額和備註，知道匯款帳號後五碼也可以填。金額限新台幣 1 到 9,999,999 元的整數。在 LINE「需要你看」點「記成待收款」，電腦會從訊息找出金額和後五碼，請核對後再儲存。辨識為付款的訊息會留給你處理，不會自動回覆或交給 AI 寫草稿。
+2. 匯入網銀匯出的 CSV（UTF-8 或 Big5，上限 5 MB、20,000 筆），欄位不明時請自行選擇。也可以貼上銀行寄來的電子郵件、LINE 入帳通知或複製的明細，老闆好不會登入信箱。請核對預覽、補上缺少的日期，再按「確認匯入」。先前匯入過的相同紀錄預設不勾選。
+3. 對帳會比對金額，入帳日要在建立待收款的前一天到後 14 天之間，雙方都有後五碼時也要相同。只有一組相符會列為「可能已收款」，請選「確認收款」或「不是這筆」。多筆符合或同一筆待收款有多筆入帳可選時，由你決定。每筆入帳只能對上一筆待收款。
+4. 「對帳設定」可開啟自動確認，預設關閉。開啟後，只有新匯入的金額、後五碼都相同且一對一相符，才會自動標成「已收款」。你可以建立「已收到您的款項，謝謝！」草稿，從 LINE 建立的待收款會回到原訊息，傳送前仍要由你確認。
+
+**網銀視窗預設關閉。** 多數銀行的條款不允許將網銀交給其他軟體操作。請先確認銀行規定，願意自行承擔風險再到「對帳設定」逐項勾選。首次開啟請貼上官方 HTTPS 登入網址，核對完整網域後再開啟。請自行輸入帳號、密碼和驗證碼，切換到交易明細，再按「讀取這一頁的交易」。每按一次只讀取該頁表格和清單文字，最多 200 KB。換頁後要再按一次，關閉視窗就結束連線。跨網域登入、彈出式表單、下載和部分網頁格式可能無法使用，請改用明細檔或貼上通知。
+
+老闆好不會代你登入、在背景讀取、點選銀行或付款網站的按鈕、填寫或送出表單，也不能轉帳、付款或變更設定。登入資訊只由你在銀行網頁輸入，網銀視窗使用暫時的瀏覽環境，老闆好的對帳程式不會取得或保存密碼、驗證碼或 Cookie。請勿把這些資料貼進通知、備註或交辦內容。
+
+收款資料只存在這台電腦，不會傳到伺服器，也不會交給 AI。對帳由本機程式完成，資料、同意時間和網銀網址加密存在使用者資料夾的 `finance.bin`，無法加密時不能使用。超過 180 天的入帳紀錄會刪除。「清除收款資料」會刪除這個檔案，原本的 LINE 訊息和已建立的回覆草稿會保留。
+
+LINE Pay、綠界、藍新的自動查帳，之後開放。
+
+![收款核對：待收款和已對上的入帳紀錄](docs/screenshots/finance-list.png)
+
+![啟用網銀視窗前要逐項勾選的三點說明](docs/screenshots/finance-risk.png)
 
 ## 常見問題
 
@@ -165,7 +188,7 @@ The local `office.json` file contains readable business data and drafts. Close t
 Open Settings, choose to connect a LINE Official Account and connect your own. Pick automatic replies or press Send yourself.
 
 - In automatic mode, common questions are answered inside one minute, which LINE does not charge for.
-- Questions about refunds, payments, complaints, health or legal matters, or shop facts the teammate judges to be missing, get a short "received" note (at most once per customer every 30 minutes) and wait for you.
+- Questions about refunds, complaints, health or legal matters, or shop facts the teammate judges to be missing, get a short "received" note (at most once per customer every 30 minutes) and wait for you.
 - Automatic answers are capped at 8 per customer and 300 in total per day.
 - The pause switch stops all sending.
 - Every automatic reply is listed under Sent with an automatic label for you to audit.
@@ -176,6 +199,25 @@ Open Settings, choose to connect a LINE Official Account and connect your own. P
 **Privacy**  The two values and the private key stay encrypted on this computer. The relay server only holds sealed messages until this computer fetches them. Customer messages are only sent to the built-in AI or DeepSeek for drafting, never to Claude, ChatGPT or Antigravity tools on your computer. The app must be open to receive messages.
 
 The connect screen and both inbox views are pictured in the Chinese section above.
+
+### Reconcile payments with your finance teammate
+
+On the desktop, click the bookkeeping helper’s desk and choose **Payment reconciliation**. Use the assistant’s desk if you have no bookkeeper, or open it from Settings.
+
+1. Add a customer or order name, an amount in whole Taiwan dollars from 1 to 9,999,999, optional last five digits of the sender’s account and notes. On a LINE message awaiting review, **Record expected payment** finds the amount and digits locally. Check them before saving. Recognized payment messages are held for you, with no AI drafting or automatic reply.
+2. Import a bank CSV in UTF-8 or Big5 (up to 5 MB and 20,000 rows). Choose columns if needed. You can also paste bank emails, LINE alerts or copied rows. The app does not access your inbox. Review the deposits, fill in missing dates and confirm the import. Exact matches to earlier imports start unchecked.
+3. Amounts must agree. The deposit must fall between one day before and 14 days after the entry’s creation date, inclusive, in Taipei time. If both account endings are present, they must agree. Confirm or reject a single possible match. Choose manually when several orders or deposits compete. A deposit can pay for only one entry.
+4. Automatic confirmation is off by default. When enabled, only newly imported deposits with a unique match on both amount and all five digits are marked paid automatically. You can create a thank-you draft after payment. LINE orders use the original message. You decide whether to send it.
+
+**The bank window is off by default.** Most banks prohibit delegating online banking to other software. Check your bank’s terms and accept all three statements in Reconciliation settings if you accept the risk. Enter the official HTTPS sign-in address, verify the full host name and sign in yourself. Navigate to your transactions and press **Read transactions on this page**. Each press reads only displayed table and list text, up to 200 KB. Press again after changing pages. Closing the window ends the temporary session. Cross-site sign-in, pop-up forms, downloads and some page layouts may not work. Use a CSV or paste notices instead.
+
+Laobanhao never signs in for you, reads in the background, clicks bank or payment site controls, fills or submits forms, transfers money, makes payments or changes bank settings. Enter credentials only on the bank’s page. The reconciliation code does not access or keep passwords, verification codes, OTPs or cookies. Keep these out of notes, pasted notices and AI tasks.
+
+Matching runs locally. Payment data never goes to our servers, logs or AI. Records, the acknowledgment time and the remembered bank address are encrypted in `finance.bin` under the app’s user data folder. The feature requires encryption. Deposits older than 180 days are removed. **Clear payment data** deletes the file. Original LINE messages and reply drafts remain separate.
+
+Automatic checks for LINE Pay, ECPay and NewebPay are coming later.
+
+![Payment matching: expected payments beside the deposits they matched](docs/screenshots/finance-list.png)
 
 ### Development
 

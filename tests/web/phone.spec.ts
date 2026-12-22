@@ -195,6 +195,26 @@ test('phone office, drafts, cloud, touch seating and persistence', async ({ page
   await layout(page)
 })
 
+test('default office fits short phones without scrolling', async ({ page }) => {
+  await setup(page, false)
+  await expect(page.locator('.desk')).toHaveCount(4)
+  for (const [width, height] of [[390, 664], [360, 640]]) {
+    await page.setViewportSize({ width, height })
+    // The worst ordinary case: a status line under the composer heading.
+    await page.evaluate(() => {
+      const line = Object.assign(document.createElement('p'), { className: 'summary', textContent: '今天的免費次數已用完' })
+      document.querySelector('.composer [aria-live]')!.replaceChildren(line)
+    })
+    await layout(page)
+    expect(await page.evaluate(() => {
+      const bottom = document.querySelector('.board')!.getBoundingClientRect().bottom
+      const plates = [...document.querySelectorAll('.tiles .plate')]
+      return [plates.length, plates.filter(plate => plate.getBoundingClientRect().bottom > bottom).length]
+    })).toEqual([4, 0])
+    await page.screenshot({ path: `test-results/phone-short-${width}.png` })
+  }
+})
+
 test('offline shell, waiting update, and explicit recovery from damaged storage', async ({ page, context }) => {
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => true))
   await page.reload()

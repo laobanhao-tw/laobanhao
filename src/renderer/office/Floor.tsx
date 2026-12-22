@@ -1,3 +1,5 @@
+import { bookkeeper } from '../../shared/finance'
+import { openFinance, useFinance } from '../Finance'
 import { web } from '../Phone'
 import { Furniture, Wall } from './Furniture'
 import { useRef, useState, type ButtonHTMLAttributes, type PointerEvent } from 'react'
@@ -39,6 +41,9 @@ export function Floor({
 }) {
   const lang = useOffice((s) => s.lang)
   const packs = useOffice(s => s.data?.cloud?.packs)
+  const finance = useFinance(s => s.data)
+  const keeper = useOffice(s => s.data && bookkeeper(s.data))
+  const review = finance && finance.choices.length + finance.entries.filter(e => e.status === 'possible').length
   const [arrange, toggle] = useState(false)
   const [selected, pick] = useState<string>()
   const [target, highlight] = useState<Tile>()
@@ -107,6 +112,9 @@ export function Floor({
     <section className="floor">
       <div className="row heading">
         <h2>{t('office')}</h2>
+        {!arrange && finance && <button className="link small" onClick={() => openFinance()}>
+          {t('financeDaily', { waiting: finance.entries.filter(e => e.status === 'waiting').length,
+            paid: finance.entries.filter(e => e.status === 'paid' || e.status === 'possible').length })}</button>}
         {arrange ? (
           <>
             <select
@@ -221,6 +229,8 @@ export function Floor({
                       interests={interests.filter((item) => item !== m).map((item) => item.desk)}
                     />
                   </DeskArt>
+                  {m.id === keeper?.id && !!review && <span className="finance-count"
+                    title={t('financeCount', { count: review })}>{review}</span>}
                   <span className="plate">
                     {department && <DepartmentIcon department={department} />}
                     <b>{m.name}</b>
