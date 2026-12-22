@@ -5,7 +5,7 @@ import { canPlace, firstFree, floorSize, free, visitPath } from '../../src/rende
 import { features, freshSeed, Person } from '../../src/renderer/look/Person'
 import { departments, isDepartment } from '../../src/shared/departments'
 import { channelLabel } from '../../src/shared/i18n'
-import { engines, freeSeats, furnishings, kinds, seatLimit, shirts, type Member, type Office, type Task } from '../../src/shared/model'
+import { engines, freeSeats, furnishings, kinds, migrateBusinessKind, seatLimit, shirts, type Member, type Office, type Task } from '../../src/shared/model'
 import { customInstructions, role, roles, suggested, validateRole } from '../../src/shared/roles'
 import { EngineError } from '../../src/main/engines'
 import { demoPlan, getPlan, parsePlan, perform } from '../../src/main/tasks'
@@ -138,8 +138,7 @@ it('names all business kinds, furnishings and setup actions in both languages', 
   for (const kind of kinds) {
     expect(suggested[kind]).toHaveLength(freeSeats)
     expect(new Set(suggested[kind]).size).toBe(freeSeats)
-    if (kind === 'personal') expect(suggested[kind]).toEqual(['secretary', 'planner', 'study'])
-    else expect(new Set(suggested[kind].map(id => role(id).department)).size).toBeGreaterThanOrEqual(2)
+    expect(new Set(suggested[kind].map(id => role(id).department)).size).toBeGreaterThanOrEqual(2)
     for (const id of suggested[kind]) expect(role(id).id).not.toBe('assistant')
   }
   for (const locale of [en, zh]) {
@@ -151,6 +150,14 @@ it('names all business kinds, furnishings and setup actions in both languages', 
     }
     expect(Object.values(locale).join(' ')).not.toMatch(/終端機|命令列|\b(terminal|CLI|PATH|API)\b/i)
   }
+})
+it('migrates saved online and Shopee offices to e-commerce and preserves current kinds', () => {
+  expect(kinds).not.toContain('online')
+  expect(kinds).not.toContain('shopee')
+  expect(migrateBusinessKind('online')).toBe('ecommerce')
+  expect(migrateBusinessKind('shopee')).toBe('ecommerce')
+  for (const kind of kinds) expect(migrateBusinessKind(kind)).toBe(kind)
+  expect(suggested.ecommerce).toEqual(['shopee', 'orders', 'social'])
 })
 it('uses the free allowance as a floor and counts only complete seats', () => {
   expect(freeSeats).toBe(3)
@@ -316,7 +323,7 @@ describe('delegation', () => {
   })
   it('routes personal demo requests to the suggested roles', () => {
     const personal = suggested.personal.map(id => ({ ...team[1], roleId: id, id }))
-    for (const [text, id] of [['下週行程', 'planner'], ['幫我寫信', 'secretary'], ['安排讀書進度', 'study']]) {
+    for (const [text, id] of [['下週行程', 'planner'], ['幫我寫信', 'secretary'], ['電腦連不上網路', 'it']]) {
       expect(JSON.parse(demoPlan(personal, text))).toEqual([{ to: id, instruction: text }])
     }
   })

@@ -119,7 +119,7 @@ export function Floor({
             style={{
               gridTemplateColumns: `repeat(${cols},1fr)`,
               gridTemplateRows: `repeat(${rows},1fr)`,
-              minHeight: rows * 70,
+              minHeight: rows === 4 ? 'calc(4 * var(--tile-min-height, 70px))' : rows * 70,
               backgroundSize: `${100 / cols}% ${100 / rows}%`,
             }}
           >

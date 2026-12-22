@@ -14,8 +14,9 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
   const errors: string[] = []
   let app: ElectronApplication | undefined
   let page: Page
-  async function open() {
+  async function open(liveCloud = false) {
     app = await _electron.launch({
+      env: { ...process.env, ...(liveCloud ? {} : { HUOBAN_CLOUD_URL: '' }) },
       args: [
         ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
         ...(screenshots ? ['--force-device-scale-factor=2'] : []),
@@ -74,7 +75,7 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
     )).toEqual([])
   }
   try {
-    await open()
+    await open(true)
     await expect(page!.getByRole('heading', { name: '歡迎來到你的辦公室' })).toBeVisible()
     await page!.evaluate(() => document.documentElement.setAttribute('data-test-walk', ''))
     await snap('setup')
@@ -82,16 +83,19 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
     await page!.getByLabel('你的名字').fill('明美')
     await next()
     await page!.getByLabel('店名或公司名稱').fill('春日雜貨店')
-    await page!.getByLabel('使用類型').selectOption('shopee')
+    await page!.getByLabel('使用類型').selectOption('ecommerce')
     await next()
     await page!.getByLabel('名字', { exact: true }).fill('米米')
     await next()
     await expect(page!.getByRole('checkbox', { name: /蝦皮店長/ })).toBeChecked()
     await expect(page!.locator('.chosen button')).toHaveCount(3)
+    await button('移除網店訂單幫手').click()
+    await button('客服部').click()
+    await page!.getByRole('checkbox', { name: /LINE 官方帳號/ }).check()
     await button('設計部').click()
     const visual = page!.getByRole('checkbox', { name: /視覺設計/ })
     await expect(visual).toBeDisabled()
-    await button('移除活動企劃').click()
+    await button('移除社群小編').click()
     await visual.check()
     await expect(visual).toBeChecked()
     await snap('departments')
@@ -99,7 +103,9 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
     await button('行銷部').click()
     await page!.getByRole('checkbox', { name: /活動企劃/ }).check()
     await next()
-    await expect(page!.getByRole('button', { name: /示範版/ })).toHaveAttribute('aria-pressed', 'true')
+    const demo = page!.getByRole('button', { name: /^(試玩|示範版)/ })
+    await demo.click()
+    await expect(demo).toHaveAttribute('aria-pressed', 'true')
     await button('進入辦公室').click()
     const desks = () => page.locator('.desk')
     await expect(desks()).toHaveCount(4)
@@ -133,6 +139,7 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
     expect(still.every(([, , animations]) => !animations)).toBe(true)
     await page!.emulateMedia({ reducedMotion: 'no-preference' })
     await button('調整座位').click()
+    expect(await page!.locator('.board').evaluate((e) => e.scrollHeight <= e.clientHeight)).toBe(true)
     await page!.getByLabel('家具', { exact: true }).selectOption('sofa')
     await button('新增家具').click()
     const sofa = () => page.getByRole('button', { name: /^沙發/ })
@@ -144,12 +151,14 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
     await snap('arrange')
     await app!.close()
     app = undefined
-    // Older offices used the original ten swatches. Reopen one through the normal loader.
+    // Reopen an older office through the normal loader.
     const file = resolve(dir, 'office.json')
     const saved = JSON.parse(readFileSync(file, 'utf8'))
     saved.members[0].look.shirt = legacyShirts[0]
+    saved.profile.businessKind = 'shopee'
     writeFileSync(file, JSON.stringify(saved))
     await open()
+    expect((await page!.evaluate(() => window.office.read())).profile?.businessKind).toBe('ecommerce')
     await expect(desks().first().locator('.person')).toHaveAttribute('data-shirt', shirts[0])
     await expect(sofa()).toHaveAccessibleName(/第 3 列第 4 格/)
     await button('調整座位').click()
@@ -304,6 +313,7 @@ test('hires a teammate with custom work instructions and reopens the saved form'
   const errors: string[] = []
   async function open() {
     app = await _electron.launch({
+      env: { ...process.env, HUOBAN_CLOUD_URL: '' },
       args: [
         ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
         ...(screenshots ? ['--force-device-scale-factor=2'] : []),
@@ -333,10 +343,10 @@ test('hires a teammate with custom work instructions and reopens the saved form'
     await next()
     await next()
     await expect(button('個人助理')).toHaveAttribute('aria-pressed', 'true')
-    for (const name of ['個人秘書', '行程管家', '學習教練']) {
+    for (const name of ['個人秘書', '行程管家']) {
       await expect(page.getByRole('checkbox', { name: new RegExp(name) })).toBeChecked()
     }
-    await button('移除學習教練').click()
+    await button('移除IT 小幫手').click()
     await next()
     await button('進入辦公室').click()
     await expect(page.locator('.business')).toHaveText('明美 的辦公室')

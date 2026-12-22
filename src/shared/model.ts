@@ -1,7 +1,15 @@
 import type { Account, CloudView } from './cloud'
 
 export const engines = ['builtin', 'demo', 'claude', 'chatgpt', 'antigravity', 'deepseek'] as const
-export const kinds = ['retail', 'online', 'shopee', 'restaurant', 'beauty', 'tutoring', 'clinic', 'studio', 'services', 'personal', 'other'] as const
+export const kindGroups = [
+  ['salesAndFood', ['retail', 'ecommerce', 'groupbuy', 'restaurant', 'streetfood']],
+  ['appointmentsAndServices', ['beauty', 'tutoring', 'clinic', 'studio', 'lodging', 'agent', 'freelance', 'services']],
+  ['productionAndPersonal', ['factory', 'farm', 'startup', 'personal', 'other']],
+] as const
+export const kinds = kindGroups.map(([, options]) => options).flat()
+export function migrateBusinessKind(kind: Profile['businessKind'] | 'shopee' | 'online'): Profile['businessKind'] {
+  return kind === 'shopee' || kind === 'online' ? 'ecommerce' : kind
+}
 export const freeSeats = 3
 export function seatLimit(seats?: number) {
   return seats !== undefined && Number.isSafeInteger(seats) ? Math.max(freeSeats, seats) : freeSeats

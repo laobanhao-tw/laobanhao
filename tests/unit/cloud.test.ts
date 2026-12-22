@@ -6,6 +6,7 @@ import { allowedHelpPage, runEngine } from '../../src/main/engines'
 import { packStore, validatePack, validTemplate } from '../../src/main/packs'
 import { role } from '../../src/shared/roles'
 import { cloudUrl, siteUrl } from '../../src/shared/cloud'
+import { helpPages } from '../../src/shared/model'
 import templates from '../../resources/templates.json'
 
 const base = 'https://cloud.example'
@@ -125,8 +126,11 @@ it('redeems a code, reads the updated balance and distinguishes bad codes from r
   await expect(client.redeem(code)).rejects.toMatchObject({ kind: 'redeemSlow' })
 })
 
-it('defaults to disabled and restricts requests to HTTPS or HTTP on the two local hosts', async () => {
-  expect([cloudUrl, siteUrl]).toEqual(['', ''])
+it('defaults to the live HTTPS origin and allows only HTTPS or HTTP on the two local hosts', async () => {
+  expect(new URL(cloudUrl).origin).toBe('https://huoban-office.pages.dev')
+  expect(new URL(siteUrl).origin).toBe(new URL(cloudUrl).origin)
+  for (const url of [siteUrl + '/pricing/', ...Object.values(helpPages)])
+    expect(allowedHelpPage(url, siteUrl)).toBe(true)
   for (const url of ['http://cloud.example', 'http://localhost.evil', 'http://127.0.0.2', 'file:///tmp']) {
     const request = vi.fn<typeof fetch>()
     await expect(cloudClient(url, root, storage, request).account()).rejects.toThrow()

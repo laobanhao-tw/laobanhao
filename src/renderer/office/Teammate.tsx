@@ -17,7 +17,8 @@ type Props = {
 }
 
 export function Teammate({ member, index, occupied, interests, task, members, arrange, working }: Props) {
-  const [reduced, reduce] = useState(motion.matches)
+  // Not motion.matches: reading the listened-to list during a render can swallow its change event in Chromium.
+  const [reduced, reduce] = useState(() => matchMedia(motion.media).matches)
   const [pose, setPose] = useState({ x: 0, y: 0, left: false, phase: 'seated' })
   const [ready, show] = useState(false)
   const initialTask = useRef(task?.id)

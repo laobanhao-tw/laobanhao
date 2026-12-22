@@ -870,6 +870,8 @@ dialog .x {
   .heading {
     margin-bottom: 8px;
   }
+  .board { --tile-min-height: 40px }
+  .room > .wall { height: 54px }
   .composer {
     padding: 8px 14px;
   }

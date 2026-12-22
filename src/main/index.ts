@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import icon from '../../build/icon.png?asset'
-import { claudeModels, hasModelChoice, validModelName, engines, furnishings, kinds, legacyShirts, remainingSeats, seatLimit, shirts, type API, type Engine, type Hire, type Office, type OfficeView, type Task } from '../shared/model'
+import { claudeModels, hasModelChoice, validModelName, engines, furnishings, kinds, legacyShirts, migrateBusinessKind, remainingSeats, seatLimit, shirts, type API, type Engine, type Hire, type Office, type OfficeView, type Task } from '../shared/model'
 import { customInstructions, findRole, role } from '../shared/roles'
 import { translate } from '../shared/i18n'
 import { canPlace, firstFree, floorSize } from '../renderer/office/grid'
@@ -282,6 +282,7 @@ app
     if (existsSync(file)) {
       const data = JSON.parse(readFileSync(file, 'utf8')) as Office
       requireValid(data.profile && data.members.some((m) => m.isAssistant) && Array.isArray(data.drafts))
+      data.profile.businessKind = migrateBusinessKind(data.profile.businessKind)
       for (const member of data.members) {
         const old = legacyShirts.indexOf(member.look.shirt)
         if (old >= 0) member.look.shirt = shirts[old]

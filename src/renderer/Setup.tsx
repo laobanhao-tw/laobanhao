@@ -1,7 +1,7 @@
 import type { Key } from '../shared/i18n'
 import { Furniture, Wall } from './office/Furniture'
 import { useState } from 'react'
-import { kinds, seatLimit, shirts, type Engine, type Hire, type Profile } from '../shared/model'
+import { kindGroups, seatLimit, shirts, type Engine, type Hire, type Profile } from '../shared/model'
 import { RolePicker } from './RolePicker'
 import { findRole, role, roles, suggested } from '../shared/roles'
 import { Logo, Languages, Identity, Engines } from './Controls'
@@ -184,10 +184,10 @@ export function Setup() {
                     select(suggested[v])
                   }}
                 >
-                  {kinds.map((k) => (
-                    <option value={k} key={k}>
-                      {t(k)}
-                    </option>
+                  {kindGroups.map(([group, options]) => (
+                    <optgroup label={t(group)} key={group}>
+                      {options.map(k => <option value={k} key={k}>{t(k)}</option>)}
+                    </optgroup>
                   ))}
                 </select>
               </label>
