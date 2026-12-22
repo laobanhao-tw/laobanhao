@@ -9,7 +9,7 @@ type Updater = Pick<AppUpdater, 'autoDownload' | 'autoInstallOnAppQuit' | 'check
 
 export function updates(updater: Updater | undefined, manual: boolean, notify: () => void,
   working: () => boolean, confirm: () => Promise<boolean>) {
-  const test = !updater && process.env.HUOBAN_UPDATE_TEST
+  const test = !updater && process.env.LAOBANHAO_UPDATE_TEST
   let state: UpdateState = { status: 'idle' }
   let asked = false
 
@@ -81,7 +81,7 @@ export function updates(updater: Updater | undefined, manual: boolean, notify: (
     check,
     async install() {
       if (state.status !== 'ready' || (working() && !await confirm())) return
-      if (test) process.env.HUOBAN_UPDATE_INSTALL_REQUESTED = '1'
+      if (test) process.env.LAOBANHAO_UPDATE_INSTALL_REQUESTED = '1'
       else updater?.quitAndInstall()
     },
   }

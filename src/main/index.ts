@@ -20,8 +20,8 @@ import { packStore, write } from './packs'
 const root = app.getPath('userData')
 const file = join(root, 'office.json')
 const secret = join(root, 'deepseek.bin')
-const base = process.env.HUOBAN_CLOUD_URL ?? cloudUrl
-const site = (process.env.HUOBAN_SITE_URL ?? siteUrl).replace(/\/+$/, '')
+const base = process.env.LAOBANHAO_CLOUD_URL ?? cloudUrl
+const site = (process.env.LAOBANHAO_SITE_URL ?? siteUrl).replace(/\/+$/, '')
 const cloud = base ? cloudClient(base, root, safeStorage) : undefined
 const store = cloud && packStore(root, cloud.hasAccount())
 let syncFailed = false
@@ -309,6 +309,7 @@ app
     }
     app.dock?.setIcon(icon)
     win = new BrowserWindow({
+      title: translate(office.profile?.language ?? 'zh-TW', 'brand'),
       icon,
       width: 1320,
       height: 860,
@@ -331,6 +332,7 @@ app
       () => office.tasks.some(task => task.status === 'working'), async () => {
         const lang = office.profile?.language ?? 'zh-TW'
         const { response } = await dialog.showMessageBox(win, {
+          title: translate(lang, 'brand'),
           message: translate(lang, 'updateWorking'),
           buttons: [translate(lang, 'updateLater'), translate(lang, 'updateNow')],
           defaultId: 0, cancelId: 0,
@@ -368,9 +370,10 @@ app
     return win.loadFile(join(__dirname, '../renderer/index.html'))
   })
   .catch(() => {
+    const lang = office.profile?.language ?? 'zh-TW'
     dialog.showErrorBox(
-      translate('zh-TW', 'brand'),
-      translate(office.profile?.language ?? 'zh-TW', 'loadError'),
+      translate(lang, 'brand'),
+      translate(lang, 'loadError'),
     )
     app.quit()
   })

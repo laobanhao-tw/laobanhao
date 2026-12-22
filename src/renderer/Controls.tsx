@@ -13,7 +13,7 @@ import { RolePicker } from './RolePicker'
 import { freshSeed, Person } from './look/Person'
 import { act, t, useOffice, report } from './state'
 
-export function Logo() {
+export function Logo({ introduction = false }: { introduction?: boolean }) {
   return (
     <div className="logo">
       <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
@@ -25,7 +25,7 @@ export function Logo() {
         <path d="M6 16a4 4 0 0 0 8 0m8 0a4 4 0 0 0 8 0" fill="#dc6538" />
         <path d="M14 16a4 4 0 0 0 8 0" fill="#ffd193" />
       </svg>
-      {t('brand')}
+      {t(introduction ? 'brandIntro' : 'brand')}
     </div>
   )
 }

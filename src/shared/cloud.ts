@@ -1,7 +1,7 @@
 import type { Role, Text } from './roles'
 
-export const cloudUrl = 'https://huoban-office.pages.dev'
-export const siteUrl = 'https://huoban-office.pages.dev'
+export const cloudUrl = 'https://laobanhao.pages.dev'
+export const siteUrl = 'https://laobanhao.pages.dev'
 
 export type Template = { id: string; title: Text; prompt: Text; roleId?: string }
 export type Pack = {

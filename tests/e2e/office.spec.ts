@@ -16,7 +16,7 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
   let page: Page
   async function open(liveCloud = false) {
     app = await _electron.launch({
-      env: { ...process.env, ...(liveCloud ? {} : { HUOBAN_CLOUD_URL: '' }) },
+      env: { ...process.env, ...(liveCloud ? {} : { LAOBANHAO_CLOUD_URL: '' }) },
       args: [
         ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
         ...(screenshots ? ['--force-device-scale-factor=2'] : []),
@@ -313,7 +313,7 @@ test('hires a teammate with custom work instructions and reopens the saved form'
   const errors: string[] = []
   async function open() {
     app = await _electron.launch({
-      env: { ...process.env, HUOBAN_CLOUD_URL: '' },
+      env: { ...process.env, LAOBANHAO_CLOUD_URL: '' },
       args: [
         ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
         ...(screenshots ? ['--force-device-scale-factor=2'] : []),

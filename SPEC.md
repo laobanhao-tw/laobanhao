@@ -1,4 +1,4 @@
-# Huoban Office : v0.1 spec
+# Laobanhao (老闆好) v0.1 spec
 
 Clean-room build. Write every line fresh. Do NOT read, copy, or reference any other
 "AI office" product's source code, assets, names, or wording. Only this spec.
@@ -104,10 +104,10 @@ Validator rejects a role file missing either language.
   generate another look, change shirt -> drag a desk and confirm it persisted after restart ->
   switch to English and confirm visible strings changed. Fail on any console error.
 - `npm run build` clean. Add electron-builder config for mac (dmg) and win (nsis), unsigned,
-  appId `tw.huoban.office`; do not run packaging.
+  appId `tw.laobanhao.app`; do not run packaging.
 
 ## Deliverables
 Working app via `npm run dev`, README.md (zh-TW first, then English, beginner install steps,
-MIT), LICENSE (MIT, "Huoban Office contributors"), .gitignore, all tests green. Commit locally
+MIT), LICENSE (MIT, "Laobanhao contributors"), .gitignore, all tests green. Commit locally
 with clear messages; do not push. Finish by printing: commands run, test counts, anything
 unverified or stubbed.

@@ -200,8 +200,11 @@ footer,
 }
 .welcome h2 {
   font-size: clamp(20px, 1.9vw, 30px);
-  margin: 4.3vh 0 10px;
+  margin: 10px 0 0;
   color: #184c45;
+}
+.welcome .preview + p {
+  margin-top: 4.3vh;
 }
 .preview {
   position: relative;

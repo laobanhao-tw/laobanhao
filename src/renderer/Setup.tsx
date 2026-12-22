@@ -134,10 +134,12 @@ export function Setup() {
   return (
     <main className="setup">
       <section className="welcome">
-        <Logo />
+        <div>
+          <Logo introduction />
+          <h2>{t('tagline')}</h2>
+        </div>
         <div>
           <Preview assistant={a} />
-          <h2>{t('tagline')}</h2>
           <p>{t('tagHelp')}</p>
         </div>
       </section>

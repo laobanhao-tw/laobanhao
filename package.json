@@ -1,9 +1,10 @@
 {
-  "name": "huoban-office",
+  "name": "laobanhao",
+  "productName": "老闆好",
   "version": "0.2.0",
   "private": true,
   "description": "A desktop office for drafting small-business work",
-  "author": "Huoban Office contributors",
+  "author": "Laobanhao contributors",
   "license": "MIT",
   "main": "./out/main/index.js",
   "scripts": {

@@ -119,12 +119,12 @@ it.each(['checkForUpdates', 'downloadUpdate'] as const)('keeps %s failures silen
 })
 
 it('only simulates updates without a packaged updater', async () => {
-  vi.stubEnv('HUOBAN_UPDATE_TEST', 'ready')
-  vi.stubEnv('HUOBAN_UPDATE_INSTALL_REQUESTED', '')
+  vi.stubEnv('LAOBANHAO_UPDATE_TEST', 'ready')
+  vi.stubEnv('LAOBANHAO_UPDATE_INSTALL_REQUESTED', '')
   const test = updates(undefined, false, vi.fn(), () => false, vi.fn())
   expect(test.read('zh-TW').notes).toHaveLength(2)
   expect(test.read('en').version).toBe('9.9.9')
   await test.install()
-  expect(process.env.HUOBAN_UPDATE_INSTALL_REQUESTED).toBe('1')
+  expect(process.env.LAOBANHAO_UPDATE_INSTALL_REQUESTED).toBe('1')
   expect(setup().control.read('en').status).toBe('idle')
 })

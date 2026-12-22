@@ -17,7 +17,7 @@ for (const state of ['ready', 'manual']) {
     const app = await _electron.launch({
       args: [...(process.platform === 'linux' ? ['--no-sandbox'] : []),
         '--force-device-scale-factor=2', '--user-data-dir=' + dir, resolve('.')],
-      env: { ...process.env, HUOBAN_UPDATE_TEST: state, HUOBAN_UPDATE_INSTALL_REQUESTED: '' },
+      env: { ...process.env, LAOBANHAO_UPDATE_TEST: state, LAOBANHAO_UPDATE_INSTALL_REQUESTED: '' },
       timeout: 20_000,
     }).catch(error => {
       rmSync(dir, { recursive: true, force: true })
@@ -34,8 +34,8 @@ for (const state of ['ready', 'manual']) {
         ownerName: '明美', businessName: '春日雜貨店', businessKind: 'retail', language: 'zh-TW', defaultEngine: 'demo',
       }, team), team)
       const toast = page.locator('.update-toast')
-      await expect(toast.getByRole('heading')).toHaveText('新版本 9.9.9')
-      await expect(toast.locator('ul li')).toHaveText(['有新版時，辦公室會提醒你', '在「設定」裡就能檢查更新'])
+      await expect(toast.getByRole('heading')).toHaveText('老闆好 9.9.9 已推出')
+      await expect(toast.locator('ul li')).toHaveText(['有新版時，老闆好會提醒你', '在「設定」裡就能檢查更新'])
       const submit = page.getByRole('button', { name: '交給助理' })
       const box = (await toast.boundingBox())!
       const button = (await submit.boundingBox())!
@@ -53,7 +53,7 @@ for (const state of ['ready', 'manual']) {
         await expect(settings.getByText('新版本已準備好')).toBeVisible()
         await expect(settings.getByText('目前版本 ' + version)).toBeVisible()
         await expect(settings.getByRole('button', { name: '檢查更新' })).toBeVisible()
-        const requested = () => app.evaluate(() => process.env.HUOBAN_UPDATE_INSTALL_REQUESTED)
+        const requested = () => app.evaluate(() => process.env.LAOBANHAO_UPDATE_INSTALL_REQUESTED)
         expect(await requested()).toBeFalsy()
         await settings.getByRole('button', { name: '立即更新並重新開啟' }).click()
         await expect.poll(requested).toBe('1')
@@ -62,7 +62,7 @@ for (const state of ['ready', 'manual']) {
         await expect(toast.locator('ol li')).toHaveText(['下載新版的 .dmg 檔案', '打開下載的檔案', '拖到「應用程式」取代舊版'])
         await expect(toast.getByText('你的辦公室和草稿都會保留')).toBeVisible()
         await page.getByRole('button', { name: 'English' }).click()
-        await expect(toast.getByRole('heading')).toHaveText('New version 9.9.9')
+        await expect(toast.getByRole('heading')).toHaveText('Laobanhao 9.9.9 is available')
         await expect(toast.getByRole('button', { name: 'Download update' })).toBeVisible()
         await expect(toast.locator('ul li').last()).toHaveText('Check for updates in Settings.')
         await toast.getByRole('button', { name: 'Close' }).click()

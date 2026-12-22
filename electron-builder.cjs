@@ -1,11 +1,11 @@
 const signedMac = !!process.env.CSC_LINK
 
 module.exports = {
-  appId: 'tw.huoban.office',
-  productName: 'Huoban Office',
+  appId: 'tw.laobanhao.app',
+  productName: '老闆好',
   files: ['out/**/*'],
-  artifactName: '${name}-${version}-${arch}.${ext}',
-  publish: { provider: 'github', owner: 'huoban-office', repo: 'huoban-office' },
+  artifactName: 'Laobanhao-${version}-${arch}.${ext}',
+  publish: { provider: 'github', owner: 'laobanhao', repo: 'laobanhao' },
   releaseInfo: { releaseNotesFile: 'release-notes.md' },
   extraMetadata: { signedMac },
   mac: {
@@ -13,4 +13,5 @@ module.exports = {
     ...(signedMac ? { hardenedRuntime: true, notarize: true, forceCodeSigning: true } : { identity: null }),
   },
   win: { target: 'nsis', signExecutable: false },
+  nsis: { shortcutName: '老闆好', uninstallDisplayName: '老闆好' },
 }

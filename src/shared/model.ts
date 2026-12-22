@@ -19,7 +19,7 @@ export function remainingSeats(members: Member[], seats?: number) {
 }
 export const furnishings = ['plant', 'sofa', 'bookshelf', 'dispenser', 'whiteboard', 'rug'] as const
 export const helpPages = {
-  updates: 'https://github.com/huoban-office/huoban-office/releases/latest',
+  updates: 'https://github.com/laobanhao/laobanhao/releases/latest',
   claude: 'https://claude.ai/download',
   chatgpt: 'https://openai.com/codex/',
   antigravity: 'https://antigravity.google/download',

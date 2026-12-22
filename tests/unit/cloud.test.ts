@@ -127,7 +127,7 @@ it('redeems a code, reads the updated balance and distinguishes bad codes from r
 })
 
 it('defaults to the live HTTPS origin and allows only HTTPS or HTTP on the two local hosts', async () => {
-  expect(new URL(cloudUrl).origin).toBe('https://huoban-office.pages.dev')
+  expect(new URL(cloudUrl).origin).toBe('https://laobanhao.pages.dev')
   expect(new URL(siteUrl).origin).toBe(new URL(cloudUrl).origin)
   for (const url of [siteUrl + '/pricing/', ...Object.values(helpPages)])
     expect(allowedHelpPage(url, siteUrl)).toBe(true)

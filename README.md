@@ -1,4 +1,8 @@
-# 夥伴辦公室 Huoban Office
+# 老闆好
+
+你當老闆，AI 夥伴幫你做事。
+
+[官方網站](https://laobanhao.pages.dev) · [下載最新版](https://github.com/laobanhao/laobanhao/releases/latest)
 
 ## 這是什麼
 
@@ -30,25 +34,25 @@
 
 ## 下載與安裝
 
-在這個專案的 GitHub 頁面找到 **Releases（版本下載）**，點進最新版本，展開 **Assets（下載檔案）**。如果還沒有看到安裝檔，請等新版上架。
+開啟 [GitHub 版本下載](https://github.com/laobanhao/laobanhao/releases/latest)，展開 **Assets（下載檔案）**。如果還沒有看到安裝檔，請等新版上架。
 
 這個版本尚未取得系統認證，第一次開啟時可能會看到提醒。請先確認檔案是從這個專案下載的，來源不明就不要開啟。
 
-- Windows 會自動下載新版，選「晚點再說」就會在關閉辦公室時安裝。
+- Windows 會自動下載新版，選「晚點再說」就會在關閉老闆好時安裝。
 - Mac 版取得開發者簽章前，有新版時會顯示「下載新版」，點一下就能前往下載。
 - 更新後，你的辦公室和草稿都會保留。
 
 ### Mac
 
 1. 下載檔名以 `.dmg` 結尾的檔案，點兩下打開。
-2. 把 **Huoban Office** 拖進「應用程式」，再到「應用程式」點兩下開啟。
-3. 如果 Mac 提醒你無法驗證開發者，先關閉提示，到「系統設定」→「隱私權與安全性」，在「安全性」找到 Huoban Office，點「強制打開」，再依畫面指示確認。
+2. 把 **老闆好** 拖進「應用程式」，再到「應用程式」點兩下開啟。
+3. 如果 Mac 提醒你無法驗證開發者，先關閉提示，到「系統設定」→「隱私權與安全性」，在「安全性」找到老闆好，點「強制打開」，再依畫面指示確認。
 
 ### Windows
 
 1. 下載檔名以 `.exe` 結尾的檔案，點兩下開始安裝。
 2. 如果看到「Windows 已保護您的電腦」，點「其他資訊」，確認是剛下載的安裝檔，再點「仍要執行」。
-3. 照畫面指示完成安裝，從「開始」選單開啟 **Huoban Office**。
+3. 照畫面指示完成安裝，從「開始」選單開啟 **老闆好**。
 
 ## 怎麼開始用
 
@@ -109,11 +113,17 @@
 
 ## English
 
-Huoban Office is a desktop app for personal and small business tasks. The free office includes an assistant and up to three teammates. Tell your assistant what you need, then review drafts in the Inbox. Approval only changes a draft’s status. You choose what to copy and send.
+### Laobanhao (老闆好)
 
-Download the installer from **Releases → Assets**. The installers are unsigned. Confirm the source before opening them.
+You are the boss. Your AI teammates do the work.
 
-- **Mac**  Open the `.dmg`, drag Huoban Office to Applications and launch it there. If macOS cannot verify the developer, go to **System Settings → Privacy & Security → Open Anyway**.
+Laobanhao is a desktop app for personal and small business tasks. The free office includes an assistant and up to three teammates. Tell your assistant what you need, then review drafts in the Inbox. Approval only changes a draft’s status. You choose what to copy and send.
+
+[Official site](https://laobanhao.pages.dev) · [Download the latest version](https://github.com/laobanhao/laobanhao/releases/latest)
+
+Open **Assets** on the release page to find the installer. The installers are unsigned. Confirm the source before opening them.
+
+- **Mac**  Open the `.dmg`, drag **老闆好** to Applications and launch it there. If macOS cannot verify the developer, go to **System Settings → Privacy & Security → Open Anyway**.
 - **Windows**  Open the `.exe` and follow the installer. If Windows shows a warning, check the file under **More info** before choosing **Run anyway**.
 
 Choose English and keep Demo selected to try sample drafts without an account. Use Settings to change the default AI for new hires or click a desk to change an existing teammate. Claude Code, Codex and experimental Antigravity require separate setup. DeepSeek uses an encrypted key. External providers receive your business details and tasks and may charge fees.

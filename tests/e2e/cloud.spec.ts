@@ -129,7 +129,7 @@ test('use built-in AI, redeem points and a pack, and reopen with the updated pac
         ...(screenshots ? ['--force-device-scale-factor=2'] : []),
         '--user-data-dir=' + dir, resolve('.'),
       ],
-      env: { ...process.env, HUOBAN_CLOUD_URL: url, HUOBAN_SITE_URL: url },
+      env: { ...process.env, LAOBANHAO_CLOUD_URL: url, LAOBANHAO_SITE_URL: url },
       timeout: 20000,
     })
     app.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()) })
