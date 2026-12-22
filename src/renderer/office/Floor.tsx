@@ -1,6 +1,6 @@
 import { Furniture, Wall } from './Furniture'
 import { useRef, useState, type ButtonHTMLAttributes, type PointerEvent } from 'react'
-import { floorSize, free } from './grid'
+import { canPlace, floorSize } from './grid'
 import { DeskArt } from './DeskArt'
 import { Teammate } from './Teammate'
 import { findRole } from '../../shared/roles'
@@ -40,22 +40,23 @@ export function Floor({
   const [target, highlight] = useState<Tile>()
   const grid = useRef<HTMLDivElement>(null)
   const [kind, select] = useState<Decoration['kind']>('plant')
-  const desks = [...members, ...furniture].map((item) => item.desk)
+  const items = [...members, ...furniture]
+  const desks = items.map((item) => item.desk)
   const interests = [
     ...members,
     ...furniture.filter((item) => ['sofa', 'dispenser', 'whiteboard'].includes(item.kind)),
   ]
   const { cols, rows } = floorSize(desks.length, desks)
-  function hit(e: PointerEvent) {
+  function hit(e: PointerEvent, m: Member | Decoration) {
     const r = grid.current!.getBoundingClientRect()
     const tile = {
       x: Math.floor(((e.clientX - r.left) / r.width) * cols),
       y: Math.floor(((e.clientY - r.top) / r.height) * rows),
     }
-    return free(tile, desks) ? tile : undefined
+    return canPlace(tile, items, m) ? tile : undefined
   }
   function move(m: Member | Decoration, tile?: Tile) {
-    if (tile && free(tile, desks)) void act(window.office.move(m.id, tile))
+    if (tile && canPlace(tile, items, m)) void act(window.office.move(m.id, tile))
     highlight(undefined)
   }
   function movement(m: Member | Decoration): ButtonHTMLAttributes<HTMLButtonElement> {
@@ -65,10 +66,10 @@ export function Floor({
         if (e.button === 0) e.currentTarget.setPointerCapture(e.pointerId)
       },
       onPointerMove(e) {
-        if (e.currentTarget.hasPointerCapture(e.pointerId)) highlight(hit(e))
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) highlight(hit(e, m))
       },
       onPointerUp(e) {
-        if (e.currentTarget.hasPointerCapture(e.pointerId)) move(m, hit(e))
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) move(m, hit(e, m))
       },
       onLostPointerCapture: () => highlight(undefined),
       onKeyDown(e) {

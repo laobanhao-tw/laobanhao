@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { engines, furnishings, kinds, legacyShirts, shirts, type API, type Engine, type Hire, type Office, type OfficeView, type Task } from '../shared/model'
 import { role } from '../shared/roles'
 import { translate } from '../shared/i18n'
-import { firstFree, floorSize, free } from '../renderer/office/grid'
+import { canPlace, firstFree, floorSize } from '../renderer/office/grid'
 import { allowedHelpPage, detectEngines, EngineError, runEngine } from './engines'
 import { perform } from './tasks'
 import { freshSeed } from '../shared/wardrobe'
@@ -84,19 +84,15 @@ let checking: ReturnType<typeof syncAccount> | undefined
 function refresh() {
   return checking ??= syncAccount().finally(() => { checking = undefined })
 }
-function occupied() {
-  return [...office.members, ...office.furniture].map((item) => item.desk)
-}
 function corners(members: Office['members']) {
-  const desks = members.map((m) => m.desk)
-  const { cols, rows } = floorSize(desks.length)
+  const { cols, rows } = floorSize(members.length)
   return [0, 1, 2, 3].flatMap((i): Office['furniture'] => {
     const desk = { x: i % 2 ? cols - 1 : 0, y: i < 2 ? 0 : rows - 1 }
-    return free(desk, desks) ? [{ id: randomUUID(), kind: i === 0 || i === 3 ? 'plant' : 'bookshelf', desk }] : []
+    return canPlace(desk, members, 'furniture') ? [{ id: randomUUID(), kind: i === 0 || i === 3 ? 'plant' : 'bookshelf', desk }] : []
   })
 }
 function hire(h: Hire) {
-  const desk = firstFree(occupied())
+  const desk = firstFree([...office.members, ...office.furniture], 'member')
   office.members.push({ ...h, desk, id: randomUUID(), isAssistant: h.roleId === 'assistant' })
 }
 function key() {
@@ -158,18 +154,17 @@ const actions: Omit<API, 'onChange'> = {
         [2, 3],
         [1, 1],
         [3, 1],
-        [4, 2],
-        [1, 2],
-        [5, 1],
+        [4, 3],
+        [1, 3],
+        [4, 1],
       ]
       office.members.forEach((m, i) => {
         m.desk = { x: seats[i][0], y: seats[i][1] }
       })
     } else {
       const front = { x: 2, y: floorSize(hires.length).rows - 1 }
-      const occupant = office.members.find(m => m.desk.x === front.x && m.desk.y === front.y)
-      if (occupant) occupant.desk = office.members[0].desk
-      office.members[0].desk = front
+      const assistant = office.members[0]
+      if (canPlace(front, office.members, assistant)) assistant.desk = front
     }
     office.furniture = corners(office.members)
   },
@@ -191,7 +186,7 @@ const actions: Omit<API, 'onChange'> = {
   },
   async addFurniture(kind) {
     requireValid(office.profile && furnishings.includes(kind))
-    office.furniture.push({ id: randomUUID(), kind, desk: firstFree(occupied()) })
+    office.furniture.push({ id: randomUUID(), kind, desk: firstFree([...office.members, ...office.furniture], 'furniture') })
   },
   async removeFurniture(id) {
     const index = office.furniture.findIndex((item) => item.id === id)
@@ -199,8 +194,9 @@ const actions: Omit<API, 'onChange'> = {
     office.furniture.splice(index, 1)
   },
   async move(id, tile) {
-    const item = [...office.members, ...office.furniture].find((item) => item.id === id)
-    requireValid(item && free(tile, occupied()))
+    const items = [...office.members, ...office.furniture]
+    const item = items.find((item) => item.id === id)
+    requireValid(item && canPlace(tile, items, item))
     item.desk = { x: tile.x, y: tile.y }
   },
   async copyDraft(id, body) {

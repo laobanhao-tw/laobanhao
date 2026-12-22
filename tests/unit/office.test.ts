@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { firstFree, floorSize, free, visitPath } from '../../src/renderer/office/grid'
+import { canPlace, firstFree, floorSize, free, visitPath } from '../../src/renderer/office/grid'
 import { features, freshSeed, Person } from '../../src/renderer/look/Person'
 import { engines, furnishings, kinds, shirts, type Member, type Office, type Task } from '../../src/shared/model'
 import { role, roles, suggested, validateRole } from '../../src/shared/roles'
@@ -25,18 +25,58 @@ it('uses the first empty desk and rejects occupied, fractional and outside tiles
     { x: 0, y: 0 },
     { x: 2, y: 0 },
   ]
-  expect(firstFree(desks)).toEqual({ x: 1, y: 0 })
+  const members = desks.map(desk => ({ desk }))
+  expect(firstFree(members, 'member')).toEqual({ x: 1, y: 0 })
   for (const tile of [...desks, { x: 1.5, y: 0 }, { x: 6, y: 0 }, { x: 1, y: -1 }, { x: 3, y: 4 }])
-    expect(free(tile, desks)).toBe(false)
+    expect(canPlace(tile, members, 'member')).toBe(false)
   for (let i = 0; i < 60; i++) {
-    const next = firstFree(desks)
-    expect(free(next, desks, desks.length + 1)).toBe(true)
-    desks.push(next)
+    const desk = firstFree(members, 'member')
+    members.push({ desk })
+    expect(canPlace(desk, members, members.at(-1)!)).toBe(true)
   }
+})
+it('keeps head room clear through 14 consecutive hires with corner furniture', () => {
+  const furniture = [0, 5].flatMap(x => [0, 3].map(y => ({ kind: 'plant', desk: { x, y } })))
+  const members: { desk: Member['desk'] }[] = []
+  for (let i = 1; i <= 14; i++) {
+    const desk = firstFree([...members, ...furniture], 'member')
+    for (const other of members) {
+      if (other.desk.x === desk.x) expect(Math.abs(other.desk.y - desk.y)).toBeGreaterThan(1)
+    }
+    for (const piece of furniture) {
+      expect(piece.desk).not.toEqual(desk)
+      expect(piece.desk).not.toEqual({ x: desk.x, y: desk.y - 1 })
+    }
+    members.push({ desk })
+  }
+})
+it('scans beyond a floor where every empty tile conflicts with head room', () => {
+  const members = [1, 3].flatMap(y => Array.from({ length: 6 }, (_, x) => ({ desk: { x, y } })))
+  expect(floorSize(members.length + 1)).toEqual({ cols: 6, rows: 5 })
+  expect(firstFree(members, 'member')).toEqual({ x: 0, y: 5 })
+})
+it('lets a teammate move one tile down and back up', () => {
+  const member = { desk: { x: 1, y: 0 } }
+  expect(canPlace({ x: 1, y: 1 }, [member], member)).toBe(true)
+  member.desk.y++
+  expect(canPlace({ x: 1, y: 0 }, [member], member)).toBe(true)
+})
+it('reserves the tile above a teammate and rejects seating below any item', () => {
+  const member = { desk: { x: 1, y: 1 } }
+  const plant = { kind: 'plant', desk: { x: 0, y: 0 } }
+  const items = [plant, member]
+  const above = { x: 1, y: 0 }
+  expect(firstFree(items, 'member')).toEqual({ x: 2, y: 0 })
+  expect(firstFree(items, 'furniture')).toEqual({ x: 2, y: 0 })
+  expect(canPlace(above, items, plant)).toBe(false)
+  expect(canPlace(above, items, 'member')).toBe(false)
+  expect(canPlace({ x: 0, y: 1 }, items, member)).toBe(false)
+  expect(canPlace({ x: 1, y: 2 }, items, 'member')).toBe(false)
+  expect(canPlace({ x: 1, y: 2 }, items, plant)).toBe(true)
 })
 it('counts furniture for growth and keeps occupied edge tiles reachable after removal', () => {
   const tiles = Array.from({ length: 10 }, (_, i) => ({ x: i % 6, y: Math.floor(i / 6) }))
-  const piece = firstFree(tiles)
+  const piece = firstFree(tiles.map(desk => ({ desk })), 'furniture')
   expect(floorSize(tiles.length + 1).rows).toBe(5)
   expect(free(piece, [...tiles, piece])).toBe(false)
   const edge = { x: 2, y: 4 }

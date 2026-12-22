@@ -1,6 +1,7 @@
 import { _electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { expectClearFloor } from './geometry'
 import { legacyShirts, shirts } from '../../src/shared/model'
 
 const screenshots = process.env.npm_lifecycle_event === 'screenshots'
@@ -44,12 +45,12 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
   }
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   const next = () => button('下一步').click()
-  async function drag(locator: Locator) {
+  async function drag(locator: Locator, x: number, y: number) {
     const grid = (await page!.locator('.tiles').boundingBox())!
     const pos = (await locator.boundingBox())!
     await page!.mouse.move(pos.x + pos.width / 2, pos.y + pos.height / 2)
     await page!.mouse.down()
-    await page!.mouse.move(grid.x + (grid.width * 3.5) / 6, grid.y + (grid.height * 2.5) / 4, { steps: 12 })
+    await page!.mouse.move(grid.x + (grid.width * (x + 0.5)) / 6, grid.y + (grid.height * (y + 0.5)) / 4, { steps: 12 })
     await page!.mouse.up()
   }
   const snap = async (name: string) => {
@@ -121,10 +122,10 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
     await page!.getByLabel('家具', { exact: true }).selectOption('sofa')
     await button('新增家具').click()
     const sofa = () => page.getByRole('button', { name: /^沙發/ })
-    await expect(sofa()).toHaveAccessibleName(/第 1 列第 2 格/)
-    await sofa().press('ArrowDown')
-    await expect(sofa()).toHaveAccessibleName(/第 1 列第 2 格/)
-    await drag(sofa())
+    await expect(sofa()).toHaveAccessibleName(/第 1 列第 3 格/)
+    await sofa().press('ArrowLeft')
+    await expect(sofa()).toHaveAccessibleName(/第 1 列第 3 格/)
+    await drag(sofa(), 3, 2)
     await expect(sofa()).toHaveAccessibleName(/第 3 列第 4 格/)
     await snap('arrange')
     await app!.close()
@@ -193,22 +194,23 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
     await expect(button('顏色 5')).toHaveAttribute('aria-pressed', 'true')
     await modal.getByRole('button', { name: '聘請夥伴' }).click()
     await expect(desks()).toHaveCount(5)
+    await expectClearFloor(page!)
     const hired = () => page.getByRole('button', { name: /小青/ })
     await expect(hired().locator('.person')).toHaveAttribute('data-seed', seed!)
     await button('調整座位').click()
     await expect(hired().locator('.actor')).toHaveCSS('pointer-events', 'none')
-    await drag(hired())
-    await expect(hired()).toHaveAccessibleName(/第 3 列第 4 格/)
+    await drag(hired(), 4, 1)
+    await expect(hired()).toHaveAccessibleName(/第 2 列第 5 格/)
     await app!.close()
     app = undefined
     await open()
-    await expect(hired()).toHaveAccessibleName(/第 3 列第 4 格/)
+    await expect(hired()).toHaveAccessibleName(/第 2 列第 5 格/)
     await expect(hired().locator('.person')).toHaveAttribute('data-shirt', shirts[4])
-    await hired().press('ArrowLeft')
-    await expect(hired()).toHaveAccessibleName(/第 3 列第 4 格/)
+    await hired().press('ArrowUp')
+    await expect(hired()).toHaveAccessibleName(/第 2 列第 5 格/)
     await button('調整座位').click()
-    await hired().press('ArrowLeft')
-    await expect(hired()).toHaveAccessibleName(/第 3 列第 3 格/)
+    await hired().press('ArrowUp')
+    await expect(hired()).toHaveAccessibleName(/第 1 列第 5 格/)
     await button('完成調整').click()
     await button('English').click()
     await expect(button('Hire')).toBeVisible()

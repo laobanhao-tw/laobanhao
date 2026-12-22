@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { resolve } from 'node:path'
+import { expectClearFloor } from './geometry'
 
 const screenshots = process.env.npm_lifecycle_event === 'screenshots'
 const bilingual = (zh: string, en: string) => ({ 'zh-TW': zh, en })
@@ -240,6 +241,7 @@ test('use built-in AI, redeem points and a pack, and reopen with the updated pac
     expect(charges).toEqual(['free', 'free', 'free', 'point', 'point', 'point'])
     await chip.click()
     await expect(composer()).toHaveValue(preorder.prompt['zh-TW'])
+    await expectClearFloor(page)
     await snap('jobs')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     expect(await page.locator('.jobs button').evaluateAll(buttons =>
