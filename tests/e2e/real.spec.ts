@@ -38,6 +38,23 @@ const shopFacts = {
   voice: '親切',
 } as const
 
+const length = (value: string) => [...value.trim()].length
+
+export function listRequestFaults(teammateCount: number, drafts: readonly { text: string }[]) {
+  const faults: string[] = []
+  if (teammateCount > 1 || drafts.length > 1) faults.push('List request split across teammates')
+  // ponytail: count nonempty, line-start items in the two formats the output rule allows.
+  if (drafts.some(({ text }) => (text.match(/^[ \t]*(?:\d+\.|・)[ \t]*\S/gm)?.length ?? 0) < 3))
+    faults.push('List lacks three items')
+  return faults
+}
+
+export function revisionFaults(before: string, after: string, instruction = '') {
+  // ponytail: check explicit shortening requests by trimmed character count.
+  const shorten = /縮短|短一點|短一些|更短|精簡|\b(?:shorten|shorter|more concise)\b/i
+  return shorten.test(instruction) && length(after) >= length(before) ? ['Revision is not shorter'] : []
+}
+
 export function draftFaults(text: string, kind: DraftKind, facts: string, request = '') {
   const faults: string[] = []
   if (/^\s*(?:開場|短段落|互動提問|圖文版|短文版|標題|內文)(?=\s|[:：（(]|$)/m.test(text))
@@ -49,8 +66,11 @@ export function draftFaults(text: string, kind: DraftKind, facts: string, reques
     faults.push('English draft contains CJK text')
   if (kind !== 'englishChat' && /[们这说对时为国门间问么让应该发现开关业务产报写请谢欢买卖货单订费风简优块钱边还没会东给样种类号]/.test(text))
     faults.push('Traditional Chinese draft contains Simplified Chinese')
+  // ponytail: confirmation applies only within the same line and sentence.
+  const unmarked = text.split(/[\r\n。！？；!?;]|\.(?=\s|$)/).filter(clause => !/待確認|\bto be confirmed\b/i.test(clause))
   for (const claim of ['無鉛', '無毒', '微波', '洗碗機', '工作天出貨'])
-    if (text.includes(claim) && !facts.includes(claim)) faults.push('Unsupported claim: ' + claim)
+    if (unmarked.some(clause => clause.includes(claim)) && !facts.includes(claim))
+      faults.push('Unsupported claim: ' + claim)
   if (/缺少細節處已標示|請補充以下資料|\[Owner, please answer\]|【需要老闆回答】/.test(text))
     faults.push('Contains notes for the owner')
 
@@ -82,7 +102,6 @@ export function draftFaults(text: string, kind: DraftKind, facts: string, reques
   if (kind === 'other' && /物流[^。！？；\n]*截單時間/.test(text)) faults.push('Specify 物流最晚收件時間')
 
   // ponytail: allow the brief’s 20% margin on length, with the title and description measured separately.
-  const length = (value: string) => [...value.trim()].length
   if (kind === 'listing') {
     if (/(?:NT\s*\$|TWD\s*\d|\$\s*\d|\d\s*元|售價|價格|店取|自取|取貨|宅配|配送|運送|出貨|免運|\b(?:price|pick[ -]?up|delivery|shipping)\b)/i.test(title))
       faults.push('Product title contains price, pickup or delivery')
@@ -94,6 +113,11 @@ export function draftFaults(text: string, kind: DraftKind, facts: string, reques
     if ((text.match(tags)?.length ?? 0) > 5) faults.push('Social post has more than 5 hashtags')
     if (length(text.replace(tags, '')) > 264) faults.push('Social post exceeds 264 characters')
   } else if (kind === 'englishChat') {
+    // ponytail: check affirmative overseas delivery in this walk, not arbitrary service claims.
+    const overseasOffer = /(?:^|[.!?\n])\s*(?:yes[,!.]?\s*)?(?:we\s+(?:(?:do|can)\s+)?(?:ship|deliver)\s+(?:overseas|internationally)|we\s+offer\s+(?:overseas|international)\s+(?:shipping|delivery)|(?:overseas|international)\s+(?:shipping|delivery)\s+is\s+available)\b/i
+    if (overseasOffer.test(text) && !overseasOffer.test(facts) &&
+      !/(?:提供|可)(?:海外|國際)(?:寄送|配送|宅配|運送)/.test(facts))
+      faults.push('Claims an unstated service')
     if (text.trim().split(/\s+/u).length > 72) faults.push('English reply exceeds 72 words')
   } else if (length(text) > (kind === 'chat' ? 144 : 600)) {
     faults.push(kind === 'chat' ? 'Chat reply exceeds 144 characters' : 'Draft exceeds 600 characters')
@@ -345,6 +369,9 @@ test('a real shop sets up its team and receives drafts', async () => {
       result.elapsedMs = Date.now() - start
       result.seconds = result.elapsedMs / 1000
       if (!result.drafts.length) faults.push({ task, fault: task.includes('雙11') ? '雙11 task has no draft' : 'Task has no draft' })
+      // ponytail: the walk has one three-item list request, identified by its kind.
+      if (kind === 'other')
+        for (const fault of listRequestFaults(result.delegatedTo.length, result.drafts)) faults.push({ task, fault })
       if (result.error) faults.push({ task, fault: result.error })
       check?.(result)
       results.push(result)
@@ -426,6 +453,8 @@ test('a real shop sets up its team and receives drafts', async () => {
           entry.revised = revised.body
           const request = taskKinds.get(draft.taskId)
           if (request) checkDraft(revised, request, true)
+          for (const fault of revisionFaults(entry.before, revised.body, entry.instruction))
+            faults.push({ task: request?.task ?? draft.taskId, draftId: draft.id, revision: true, fault })
         }
         else entry.error = revised.revisionFailure?.kind ?? 'Revision failed'
       } catch (error) {

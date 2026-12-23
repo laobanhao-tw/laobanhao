@@ -8,7 +8,7 @@ import { translate } from '../../src/shared/i18n'
 import { shirts, type Language, type Member, type OfficeView, type Task } from '../../src/shared/model'
 import { roles } from '../../src/shared/roles'
 import { pack } from '../cloudFake'
-import { draftFaults } from '../e2e/real.spec'
+import { draftFaults, listRequestFaults, revisionFaults } from '../e2e/real.spec'
 
 // Import the same checks used by the live walk. Register no Playwright tests here.
 vi.mock('@playwright/test', () => ({ test: Object.assign(vi.fn(), { skip: vi.fn() }) }))
@@ -104,6 +104,73 @@ it.each([
 })
 
 const policyFacts = '網購有 7 天鑑賞期。可在營業時間到店取貨，也可選台灣本島宅配。'
+
+it.each([
+  ['zh-TW', ['只排一步', '不拆項分派', '指定多份成品或多個管道'],
+    ['不可肯定或暗示有提供', '不照抄問答格式，每項事實只說一次', '資料未用於該商品的類別詞或關鍵字'],
+    '要求縮短時，成品必須比原稿短'],
+  ['en', ['plan exactly one step', 'never assign its items separately', 'names multiple deliverables or channels'],
+    ['never confirm or imply that it is offered', 'write each fact once in a natural sentence', 'categories or keywords the sources do not apply to that product'],
+    'the revision must be shorter than the draft'],
+] as const)('assembles the round 20 plan, output, and revision rules in %s', async (language, plan, output, revision) => {
+  const { office, members, task } = fixture(language)
+  const ask = vi.fn().mockResolvedValue('{"draft":"Ready"}')
+  await perform(office, task, ask, () => {})
+  const plannerRules = ask.mock.calls[0][1].split('</quoted-conversation>').at(-1)
+  expect(plannerRules).toContain(translate(language, 'planRule'))
+  for (const rule of plan) expect.soft(plannerRules).toContain(rule)
+  for (const rule of output) expect.soft(outputContract(language)).toContain(rule)
+  expect.soft(revisionPrompt(office, members[0], task, 'Draft', { instruction: 'Shorter' })
+    .prompt).toContain(revision)
+})
+
+// The three saved drafts answered separate assignments instead of returning the requested list.
+const splitDrafts = [
+  { text: '雙11促銷期間，若您詢問到店取貨，營業時間內可以到店取貨，詳細促銷內容待確認。' },
+  { text: '雙11活動準備中，想先讓你知道我們會怎麼進行。' },
+  { text: '雙11手工茶具白瓷茶杯青釉茶壺手作茶盤' },
+]
+const numberedList = { text: '1. 確認優惠內容與活動時間\n2. 準備商品頁\n3. 準備聊聊回覆' }
+const bulletedList = { text: numberedList.text.replace(/^\d+\. /gm, '・') }
+
+it.each([
+  ['saved split', 3, splitDrafts, ['List request split across teammates', 'List lacks three items']],
+  ['two teammates', 2, [numberedList], ['List request split across teammates']],
+  ['two drafts from one teammate', 1, [numberedList, bulletedList], ['List request split across teammates']],
+  ['two items', 1, [{ text: '1. 確認優惠內容與活動時間\n2. 準備商品頁\n3. ' }], ['List lacks three items']],
+  ['numbered list', 1, [numberedList], []],
+  ['bulleted list', 1, [bulletedList], []],
+] as const)('checks the three-item list request with %s', (_name, teammates, drafts, faults) => {
+  expect(listRequestFaults(teammates, drafts)).toEqual(faults)
+})
+
+it.each([
+  ['saved overseas reply', 'We do ship overseas, but the available destinations are to be confirmed.', ['Claims an unstated service']],
+  ['confirmed local delivery', "We deliver within Taiwan's main island. Overseas shipping is to be confirmed.", []],
+  ['unconfirmed overseas delivery', 'Whether we can ship overseas is to be confirmed.', []],
+] as const)('checks the English service claim with %s', (_name, draft, faults) => {
+  expect(draftFaults(draft, 'englishChat', policyFacts)).toEqual(faults)
+})
+
+it.each([
+  ['是否可微波或洗碗機清洗：待確認', []],
+  ['Microwave or 洗碗機 suitability: to be confirmed.', []],
+  ['可微波', ['Unsupported claim: 微波']],
+  ['可微波\n尺寸：待確認', ['Unsupported claim: 微波']],
+] as const)('checks confirmation markers in %s', (draft, faults) => {
+  expect(draftFaults(draft, 'other', policyFacts)).toEqual(faults)
+})
+
+const pickupReminder = '您好，提醒您今日有到店取貨的商品，我們營業時間是週二到週日 11:00 到 19:00，週一公休，請在營業時間內來取貨，謝謝您。'
+it.each([
+  ['saved unchanged revision', pickupReminder, '短一點，不要用驚嘆號', ['Revision is not shorter']],
+  ['longer revision', pickupReminder + '謝謝。', 'Please shorten it.', ['Revision is not shorter']],
+  ['shorter revision', '提醒您今天可在營業時間 11:00 到 19:00 到店取貨。', '短一點，不要用驚嘆號', []],
+  ['unrelated instruction', pickupReminder, '不要用驚嘆號', []],
+  ['answers only', pickupReminder, undefined, []],
+] as const)('checks length for the %s', (_name, revised, instruction, faults) => {
+  expect(revisionFaults(pickupReminder, revised, instruction)).toEqual(faults)
+})
 
 // Excerpts from the 12-23 walk keep the regressions runnable on a clean checkout.
 it.each([
