@@ -1,6 +1,6 @@
 import { validReading, type Reading } from '../shared/screenshots'
 import type { Language } from '../shared/model'
-import type { Account } from '../shared/cloud'
+import { workPromptLimit, type Account } from '../shared/cloud'
 import { bilingual } from '../shared/roles'
 import { EngineError, safeBase } from './engine'
 
@@ -105,7 +105,7 @@ export function connect(base: string, storage: Tokens, request = fetch) {
     return creating ??= create().finally(() => { creating = undefined })
   }
   async function work(body: Reading & { prompt: string; usePoints?: boolean }) {
-    if (body.prompt.length > 24000) throw new EngineError('tooLong')
+    if (body.prompt.length > workPromptLimit) throw new EngineError('tooLong')
     const data = await call('work', body, (await identity()).token)
     if (typeof data?.text !== 'string' || !data.text.trim()) throw new EngineError('engineEmpty')
     if (typeof data.reading === 'boolean') latest = account(data)

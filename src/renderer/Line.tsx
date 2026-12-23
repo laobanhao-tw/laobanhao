@@ -1,6 +1,6 @@
 import { memberName } from '../shared/officeFlow'
 import { openFinance } from './Finance'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { helpPages, type Draft, type LineAction, type LineIssue, type LineItem, type LineSent, type LineView } from '../shared/model'
 import { Modal } from './Controls'
 import { act, t, useOffice } from './state'
@@ -136,8 +136,12 @@ function Copy({ id, text }: { id: string; text: string }) {
     {t(copied ? 'copied' : 'copy')}
   </button>
 }
-export function LineCard({ item, line }: { item: LineItem; line: LineView }) {
+export function LineCard({ item, line, focus }: { item: LineItem; line: LineView; focus?: object }) {
   const { busy, error, run } = useLineAction()
+  const card = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (focus) card.current?.focus()
+  }, [focus])
   const [edited, edit] = useState<string>()
   const [now, update] = useState(Date.now)
   const member = useOffice(s => s.data && memberName(s.data, item.memberId))
@@ -151,7 +155,7 @@ export function LineCard({ item, line }: { item: LineItem; line: LineView }) {
     return () => clearTimeout(timer)
   }, [item.replyUntil, free, open])
   const problem = error ?? item.error
-  return <article className="card line-card">
+  return <article className="card line-card" ref={card} tabIndex={-1}>
     <strong>LINE · <bdi>{item.name}</bdi></strong>
     <p className="body" dir="auto">{item.message}</p>
     {open && <button className="link" onClick={() => openFinance(item)}>{t('paymentLine')}</button>}
@@ -159,6 +163,7 @@ export function LineCard({ item, line }: { item: LineItem; line: LineView }) {
       {open ? <label>{member} · {t('draft')}
         <textarea rows={4} aria-label={t('draft')} value={text} maxLength={5000} onChange={e => edit(e.target.value)} />
       </label> : <p className="body">{text}</p>}
+      {!!item.omittedDocuments?.length && <p className="hint">{t('docOmitted', { titles: item.omittedDocuments.join('、') })}</p>}
       {problem && <p role="alert">{t(problem, tab)}</p>}
       <div className="actions">
         {open && <button className="plain" disabled={busy} onClick={() => run({ type: 'skip', id: item.id, text })}>{t('dismiss')}</button>}

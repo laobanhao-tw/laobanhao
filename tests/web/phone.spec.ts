@@ -384,6 +384,9 @@ for (const [width, height] of [[390, 844], [390, 664], [360, 640]]) {
     await expect(page.locator('.latest-reply')).toContainText(freeSummary)
     await expect(box).toBeInViewport({ ratio: 1 })
     await expect(page.locator('.composer button.primary')).toBeInViewport({ ratio: 1 })
+    await expect(page.locator('.floor')).toBeInViewport({ ratio: 1 })
+    expect(await page.locator('.board').evaluate(board =>
+      board.scrollWidth <= board.clientWidth + 1 && board.scrollHeight <= board.clientHeight + 1)).toBe(true)
     expect(await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.composer strong, .composer small')]
       .filter(el => el.textContent!.startsWith('小樂'))
       .map(el => el.getBoundingClientRect().right <= el.parentElement!.getBoundingClientRect().right + 1 &&
@@ -399,5 +402,33 @@ for (const [width, height] of [[390, 844], [390, 664], [360, 640]]) {
     await expect.poll(async () => (await read(page)).tasks[0]?.status).toBe('done')
     await page.getByRole('button', { name: '看完整對話' }).tap()
     await expect(log.locator('.turn', { hasText: '請補一段退貨說明' })).toContainText('直接交代給小米')
+  })
+}
+
+for (const [width, height] of [[390, 664], [360, 640]]) {
+  test(`phone Today and to-dos fit ${width} × ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await page.evaluate(async () => {
+      await window.office.setup({
+        ownerName: '明美', businessName: '春日雜貨店', businessKind: 'retail', language: 'zh-TW', defaultEngine: 'demo',
+      }, [{ name: '小禾', roleId: 'assistant', look: { shirt: '#009e93', seed: 1 } }])
+      await window.office.dismissFirstDay()
+      await window.office.shop({ type: 'todo', input: { text: '確認週末市集的出貨數量和取貨時間'.repeat(3), due: '2025-01-01' } })
+    })
+    await expect(page.locator('.floor')).toBeInViewport({ ratio: 1 })
+    await expect(page.locator('.composer textarea')).toBeInViewport({ ratio: 1 })
+    await page.locator('.phone-tabs').getByRole('button', { name: '設定', exact: true }).tap()
+    await button(page, '今天').tap()
+    let dialog = page.getByRole('dialog', { name: '今天', exact: true })
+    await expect(dialog.getByRole('button', { name: '今天到期或逾期 1 件' })).toBeVisible()
+    await layout(page)
+    await dialog.getByRole('button', { name: '今天到期或逾期 1 件' }).tap()
+    dialog = page.getByRole('dialog', { name: '待辦', exact: true })
+    await expect(dialog.getByText('已逾期')).toBeVisible()
+    await expect(dialog.getByRole('checkbox')).toBeVisible()
+    await layout(page)
+    await dialog.getByRole('button', { name: '關閉' }).tap()
+    await page.getByRole('dialog', { name: '設定' }).getByRole('button', { name: '關閉' }).tap()
+    await expect(page.locator('.composer textarea')).toBeInViewport({ ratio: 1 })
   })
 }

@@ -1,4 +1,7 @@
-import { cleanText, learnedText, validateMemory, memberContext, organizeInstruction, parseBusiness, quotedData, validateBusiness } from './business'
+import { taipeiDate } from '../shared/finance'
+import { dayMs, documentLimit, occurrence, openTodoLimit, recordReply, scheduleLimit, type ReplyUsage, type Schedule } from '../shared/shop'
+import { documentInput, scheduleInput, settleSchedule, todoInput, validateShop } from './shop'
+import { cleanText, learnedText, validateMemory, organizeInstruction, parseBusiness, quotedData, validateBusiness } from './business'
 import { screenshotTextLimit } from '../shared/screenshots'
 import { claudeModels, hasModelChoice, validModelName, engines, furnishings, kinds, legacyShirts, migrateBusinessKind, remainingSeats, seatLimit, shirts, type API, type Engine, type Member, type Hire, type Office, type OfficeView, type Task } from '../shared/model'
 import { customInstructions, customRoleId, memberRole, role, validateCustomPosition } from '../shared/roles'
@@ -27,7 +30,10 @@ export interface Host {
   store?: ReturnType<typeof packCache>
   online?(): boolean
   pricing?: string
-  extra?(): Pick<OfficeView, 'line' | 'currentVersion' | 'update' | 'liveDuties'>
+  extra?(): Pick<OfficeView, 'line' | 'currentVersion' | 'update' | 'liveDuties' | 'paymentsWaiting'>
+  shopDesktop?: boolean
+  loadUsage?(): ReplyUsage
+  saveUsage?(usage: ReplyUsage): void
   desktop?: { focused(): boolean; notify(body: string): void; badge(count: number): void }
 }
 
@@ -43,13 +49,26 @@ function clean(s: string) {
 const turnLimit = 200
 const queueLimit = 5
 
+// ponytail: cap imported/saved coordinates so a corrupted file cannot expand the floor without bound.
+function validDesk(desk: { x: number; y: number }) {
+  return [desk.x, desk.y].every(n => Number.isSafeInteger(n) && n >= 0 && n < 256)
+}
+function validFailure(value?: Task['failure']) {
+  return value === undefined || (value && engines.includes(value.engine) && [
+    'engineMissing', 'engineSignIn', 'engineProvider', 'engineTimeout', 'engineEmpty', 'engineKey',
+    'paidOnly', 'allowanceAccount', 'allowanceGlobal', 'cloudBusy', 'cloudNetwork', 'tooLong', 'badCode', 'redeemSlow',
+  ].includes(value.kind))
+}
+
 export function createOffice(host: Host) {
   const { cloud, store } = host
   const listeners = new Set<(data: OfficeView) => void>()
   let syncFailed = false
+  let usage = host.loadUsage?.() ?? []
   let office: Office = { profile: null, members: [], furniture: [], tasks: [], drafts: [] }
   function view(): OfficeView {
-    return { ...officeView(), canSee: !!cloud?.hasAccount() && cloud.latest?.reading === true && !!cloud.see, pricing: host.pricing, ...host.extra?.() }
+    return { ...officeView(), canSee: !!cloud?.hasAccount() && cloud.latest?.reading === true && !!cloud.see, pricing: host.pricing, shopDesktop: !!host.shopDesktop,
+      shopNow: host.shopDesktop ? +host.now() : undefined, usage, ...host.extra?.() }
   }
   function officeView(): OfficeView {
     if (!store) {
@@ -141,10 +160,14 @@ export function createOffice(host: Host) {
     const desk = firstFree([...office.members, ...office.furniture], 'member')
     office.members.push({ ...h, desk, id: crypto.randomUUID(), isAssistant: h.roleId === 'assistant' })
   }
-  const json = host.load()
-  if (json !== null) {
-    const data = JSON.parse(json) as Office
-    requireValid(data.profile && data.members.some((m) => m.isAssistant) && Array.isArray(data.drafts))
+  function loadOffice(data: Office): Office {
+    requireValid(data && Array.isArray(data.members) && Array.isArray(data.tasks) && Array.isArray(data.drafts))
+    if (data.profile === null) {
+      requireValid(!data.members.length && !data.tasks.length && !data.drafts.length && !data.furniture.length &&
+        !data.formerMembers?.length && data.shop === undefined)
+      return { profile: null, members: [], furniture: [], tasks: [], drafts: [] }
+    }
+    requireValid(data.profile && data.members.some(m => m.isAssistant))
     data.profile.business = validateBusiness(data.profile.business)
     requireValid(data.profile.businessNudgeDismissed === undefined || typeof data.profile.businessNudgeDismissed === 'boolean')
     data.profile.businessKind = migrateBusinessKind(data.profile.businessKind)
@@ -167,17 +190,22 @@ export function createOffice(host: Host) {
         (t.directTo === undefined || people.some(m => m.id === t.directTo)) &&
         (t.originalRecipient === undefined || former.some(m => m.id === t.originalRecipient))))
 
-    if (host.engines) {
-      requireValid(enabled(data.profile.defaultEngine) && ['zh-TW', 'en'].includes(data.profile.language) &&
+    {
+      const available = host.engines ? enabled(data.profile.defaultEngine) : engines.includes(data.profile.defaultEngine)
+      requireValid(available && flag(data.profile.usePoints) && ['zh-TW', 'en'].includes(data.profile.language) &&
         kinds.includes(data.profile.businessKind) && clean(data.profile.ownerName) && clean(data.profile.businessName))
       requireValid(data.members.filter(m => m.isAssistant).length === 1 &&
         data.members.every(m => clean(m.id) && m.isAssistant === (m.roleId === 'assistant') &&
-          Number.isSafeInteger(m.desk.x) && Number.isSafeInteger(m.desk.y) && m.desk.x >= 0 && m.desk.y >= 0))
+          validDesk(m.desk)))
       requireValid(data.drafts.every(d => people.some(m => m.id === d.memberId) &&
         clean(d.body) && clean(d.title) && ['approved', 'new', 'dismissed'].includes(d.status)))
       requireValid(Array.isArray(data.tasks) && data.tasks.every(t => clean(t.text) &&
-        typeof t.summary === 'string' && Array.isArray(t.steps) &&
-        t.steps.every(s => typeof s.result === 'string' && typeof s.instruction === 'string')))
+        clean(t.id) && typeof t.createdAt === 'string' && Number.isFinite(Date.parse(t.createdAt)) && typeof t.summary === 'string' && Array.isArray(t.steps) &&
+        (t.scheduleId === undefined || clean(t.scheduleId)) && validFailure(t.failure) &&
+        t.steps.every(s => typeof s.result === 'string' && typeof s.instruction === 'string' &&
+          clean(s.memberId) && ['idle', 'working', 'done', 'problem'].includes(s.status) && validFailure(s.failure))))
+      requireValid(new Set(data.tasks.map(task => task.id)).size === data.tasks.length &&
+        new Set(data.drafts.map(draft => clean(draft.id))).size === data.drafts.length)
     }
     for (const member of people) {
       const old = legacyShirts.indexOf(member.look.shirt)
@@ -187,6 +215,10 @@ export function createOffice(host: Host) {
       member.customPosition = checked.customPosition
     }
     for (const draft of data.drafts) {
+      requireValid(typeof draft.taskId === 'string' && flag(draft.revising) &&
+        (draft.channel === undefined || typeof draft.channel === 'string') && validFailure(draft.revisionFailure) &&
+        (draft.omittedDocuments === undefined || Array.isArray(draft.omittedDocuments) &&
+          draft.omittedDocuments.length <= documentLimit && draft.omittedDocuments.every(title => typeof title === 'string' && title.trim())))
       if (draft.revising) {
         delete draft.revising
         const member = people.find(member => member.id === draft.memberId)
@@ -204,7 +236,7 @@ export function createOffice(host: Host) {
     for (const item of data.furniture) {
       requireValid(furnishings.includes(item.kind) && clean(item.id) && !ids.has(item.id))
       const { x, y } = item.desk
-      requireValid(Number.isSafeInteger(x) && Number.isSafeInteger(y) && x >= 0 && y >= 0 &&
+      requireValid(validDesk(item.desk) &&
         !tiles.some((tile) => tile.x === x && tile.y === y))
       ids.add(item.id)
       tiles.push(item.desk)
@@ -219,13 +251,21 @@ export function createOffice(host: Host) {
       for (const step of task.steps) if (step.status === 'working' || (task.status === 'problem' && step.status === 'idle'))
         step.status = 'problem'
     }
+    data.shop = validateShop(data.shop, data.members, data.tasks, former)
+    for (const task of data.tasks) if (task.status === 'done' || task.status === 'problem')
+      settleSchedule(data.shop, task, task.status === 'done')
     if (!data.profile.firstDay) {
       const day = firstDay(data)
       data.profile.firstDay = { submitted: day.submitted, reviewed: day.reviewed,
         completed: day.basics && day.submitted && day.reviewed }
     }
     data.tasks = data.tasks.slice(0, turnLimit)
-    office = data
+    if (host.shopDesktop) (data.shop ??= {}).backupSince ??= +host.now()
+    return data
+  }
+  const json = host.load()
+  if (json !== null) {
+    office = loadOffice(JSON.parse(json))
     host.save(JSON.stringify(office))
   }
 
@@ -235,16 +275,21 @@ export function createOffice(host: Host) {
       !/data:(?:image\/[^;,\s]+|application\/pdf);base64,/i.test(value))
     return cleanText(value) || undefined
   }
-  function lineOffice(): OfficeView {
-    const data = officeView()
-    if (!data.profile || (!data.profile.business && !data.members.some(m => m.screenshotInstructions || m.memory?.length))) return data
-    return { ...data, members: data.members.map(member => memberRole(member, data.cloud?.packs)
-      ? { ...member, instructions: memberContext(data, member) }
-      : member) }
+  function countReply(id: string) {
+    const next = recordReply(usage, +host.now(), id)
+    try {
+      host.saveUsage?.(next)
+      usage = next
+    } catch {
+      // A usage write must never turn a charged reply into a failed task.
+      usage = next
+    }
   }
-  function ask(member: Member & { engine: Engine }, prompt: string, demo: () => string, usePoints?: boolean) {
+  async function ask(member: Member & { engine: Engine }, prompt: string, demo: () => string, usePoints?: boolean) {
     requireValid(/^[0-9a-f-]{36}$/.test(member.id))
-    return host.run(member, prompt, demo, cloud && (() => retryBuiltin(() => cloud.work(prompt, usePoints))))
+    const result = await host.run(member, prompt, demo, cloud && (() => retryBuiltin(() => cloud.work(prompt, usePoints))))
+    if (member.engine !== 'demo' && result.trim()) countReply(member.id)
+    return result
   }
   let running = false
   function advance() {
@@ -287,6 +332,9 @@ export function createOffice(host: Host) {
     }).finally(() => {
       running = false
       try {
+        if (task.scheduleId) {
+          mutate(() => settleSchedule(office.shop, task, task.status === 'done'))
+        }
         const desktop = host.desktop
         const body = desktop && completionNotice(view(), task, desktop.focused())
         if (body) {
@@ -301,13 +349,186 @@ export function createOffice(host: Host) {
       }
     })
   }
-  const actions: Omit<API, 'line' | 'checkUpdate' | 'installUpdate'> = {
+  function enqueue(text: string, memberId?: string, screenshotText?: string, scheduleId?: string) {
+    requireValid(office.tasks.filter(task => task.status === 'queued').length < queueLimit)
+    const task: Task = {
+      id: crypto.randomUUID(), text,
+      ...(screenshotText && { screenshotText }), ...(memberId && { directTo: memberId }),
+      ...(scheduleId && { scheduleId }),
+      ...(office.topic && { topic: office.topic }),
+      createdAt: host.now().toISOString(), status: 'queued', steps: [], summary: '',
+    }
+    office.tasks = [task, ...office.tasks].slice(0, turnLimit)
+    const progress = office.profile!.firstDay ??= {}
+    progress.submitted = true
+    return task.id
+  }
+
+  function claim(job: Schedule, now: number, catchUp = false) {
+    const date = taipeiDate(now)
+    requireValid(!job.paused && !job.pendingTask && (!job.lastRun || job.lastRun < date) &&
+      office.members.some(m => m.id === job.memberId))
+    job.pendingTask = enqueue(job.text, job.memberId, undefined, job.id)
+    job.lastRun = date
+    if (catchUp) delete job.missed
+  }
+
+  // ponytail: one timer, checked at least hourly to catch changes to the wall clock and sleep.
+  const heartbeat = 60 * 60_000
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let started = false
+  let startup = true
+  function arm(delay?: number) {
+    if (!started || !host.shopDesktop) return
+    clearTimeout(timer)
+    const now = +host.now()
+    const midnight = Date.parse(taipeiDate(now) + 'T00:00:00+08:00') + dayMs
+    const due = (office.shop?.schedules ?? []).filter(job => !job.paused)
+      .map(job => occurrence(job, Math.max(job.since, office.shop?.checkedAt ?? 0), 1))
+    timer = setTimeout(tick, delay ?? Math.max(0, Math.min(heartbeat, midnight - now, ...due.map(at => at - now))))
+  }
+  function tick() {
+    const now = +host.now()
+    let deferred = false
+    try {
+      if (office.profile && office.shop?.schedules?.length) mutate(() => {
+        const shop = office.shop!
+        const date = taipeiDate(now)
+        let checked = now
+        for (const job of shop.schedules!) {
+          const due = occurrence(job, now, -1)
+          if (job.paused || due <= Math.max(job.since, shop.checkedAt ?? 0) ||
+            (job.lastRun && job.lastRun >= taipeiDate(due))) continue
+          const canQueue = office.tasks.filter(task => task.status === 'queued').length < queueLimit
+          if (startup || taipeiDate(due) !== date) job.missed = true
+          else if (job.pendingTask || !canQueue) {
+            deferred = true
+            checked = Math.min(checked, due - 1)
+          } else claim(job, now)
+        }
+        shop.checkedAt = Math.max(checked, shop.checkedAt ?? 0)
+      })
+      else notify()
+      startup = false
+      advance()
+    } catch {
+      // ponytail: retry a failed disk write in one minute without starting unsaved work.
+      arm(60_000)
+      return
+    }
+    // ponytail: retry a due job in one minute when the normal task queue is full.
+    arm(deferred ? 60_000 : undefined)
+  }
+  function stop() {
+    started = false
+    clearTimeout(timer)
+  }
+
+  const actions: Omit<API, 'line' | 'checkUpdate' | 'installUpdate' | 'backup'> = {
     onChange(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
     async read() {
       return structuredClone(view())
+    },
+    async shop(action) {
+      requireValid(office.profile)
+      mutate(() => {
+        const shop = office.shop ??= {}
+        const now = +host.now()
+        switch (action.type) {
+          case 'schedule': {
+            requireValid(host.shopDesktop && (shop.schedules?.length ?? 0) < scheduleLimit)
+            const input = scheduleInput(action.input, office.members)
+            requireValid(memberRole(office.members.find(m => m.id === input.memberId)!, officeView().cloud?.packs))
+            const schedules = shop.schedules ??= []
+            schedules.push({ ...input, id: crypto.randomUUID(), since: now })
+            break
+          }
+          case 'pauseSchedule':
+          case 'deleteSchedule':
+          case 'runMissed': {
+            requireValid(host.shopDesktop)
+            const job = shop.schedules?.find(job => job.id === action.id)
+            requireValid(job)
+            if (action.type === 'deleteSchedule') shop.schedules = shop.schedules!.filter(item => item !== job)
+            else if (action.type === 'runMissed') {
+              requireValid(job.missed)
+              claim(job, now, true)
+            } else if (action.type === 'pauseSchedule') {
+              requireValid(typeof action.paused === 'boolean')
+              job.paused = action.paused
+              if (!job.paused) { job.failures = 0; job.since = now }
+            }
+            break
+          }
+          case 'skipMissed':
+            requireValid(host.shopDesktop)
+            for (const job of shop.schedules ?? []) delete job.missed
+            break
+          case 'todo': {
+            const items = shop.todos ??= []
+            const input = todoInput(action.input, office.members)
+            const item = items.find(item => item.id === action.id)
+            requireValid(action.id === undefined || item)
+            if (item) {
+              requireValid(!item.taskId || item.memberId === input.memberId)
+              Object.assign(item, input)
+            } else {
+              requireValid(items.filter(item => !item.done).length < openTodoLimit)
+              items.unshift({ ...input, id: crypto.randomUUID() })
+            }
+            break
+          }
+          case 'checkTodo':
+          case 'assignTodo':
+          case 'deleteTodo': {
+            const item = shop.todos?.find(item => item.id === action.id)
+            requireValid(item)
+            if (action.type === 'deleteTodo') shop.todos = shop.todos!.filter(todo => todo !== item)
+            else if (action.type === 'checkTodo') {
+              requireValid(typeof action.done === 'boolean' && (action.done || !item.done ||
+                shop.todos!.filter(todo => !todo.done).length < openTodoLimit))
+              item.done = action.done
+            } else {
+              requireValid(!item.done && !item.taskId && item.memberId &&
+                office.members.some(m => m.id === item.memberId && memberRole(m, officeView().cloud?.packs)))
+              item.taskId = enqueue(item.text, item.memberId)
+            }
+            break
+          }
+          case 'document': {
+            const documents = shop.documents ??= []
+            const input = documentInput(action.input, [...office.members, ...(office.formerMembers ?? [])])
+            const doc = documents.find(doc => doc.id === action.id)
+            requireValid(action.id === undefined || doc)
+            if (doc) {
+              documents.splice(documents.indexOf(doc), 1)
+              documents.unshift({ ...input, id: doc.id, editedAt: now })
+            } else {
+              requireValid(documents.length < documentLimit)
+              documents.unshift({ ...input, id: crypto.randomUUID(), editedAt: now })
+            }
+            break
+          }
+          case 'deleteDocument':
+            requireValid(shop.documents?.some(doc => doc.id === action.id))
+            shop.documents = shop.documents!.filter(doc => doc.id !== action.id)
+            break
+          case 'today':
+            requireValid(typeof action.open === 'boolean')
+            shop.todayOpen = action.open
+            break
+          case 'dismissBackup':
+            requireValid(host.shopDesktop)
+            shop.backupDismissedAt = now
+            break
+          default: throw Error('Invalid shop action')
+        }
+      })
+      arm()
+      advance()
     },
     account: () => refresh(),
     async redeem(code) {
@@ -371,6 +592,7 @@ export function createOffice(host: Host) {
         if (canPlace(front, office.members, assistant)) assistant.desk = front
       }
       office.furniture = corners(office.members)
+      if (host.shopDesktop) office.shop = { backupSince: +host.now() }
     }),
     settings: persist((language, engine, usePoints, notifyOnCompletion) => {
       requireValid(office.profile && ['en', 'zh-TW'].includes(language) && enabled(engine))
@@ -406,6 +628,10 @@ export function createOffice(host: Host) {
       for (const duty of ['line', 'payments'] as const) {
         if (duties.includes(duty) || office.dutyOwners?.[duty] === id)
           (office.dutyOwners ??= {})[duty] = replacement ?? assistant.id
+      }
+      if (office.shop) {
+        for (const job of office.shop.schedules ?? []) if (job.memberId === id) job.memberId = assistant.id
+        for (const item of office.shop.todos ?? []) if (item.memberId === id) item.memberId = undefined
       }
       office.formerMembers = [...(office.formerMembers ?? []), member]
       office.members = office.members.filter(m => m !== member)
@@ -443,7 +669,11 @@ export function createOffice(host: Host) {
         d.body = next
       }
       d.status = status
-      if (status === 'approved') markReviewed()
+      if (status === 'approved') {
+        markReviewed()
+        const item = office.shop?.todos?.find(todo => todo.taskId === d.taskId)
+        if (item) item.done = true
+      }
       if (status !== 'new') delete d.questions
     }),
     skipQuestions: persist(id => {
@@ -492,7 +722,7 @@ export function createOffice(host: Host) {
       const current = () => office.drafts.find(d => d.id === id)!
       try {
         const task = office.tasks.find(task => task.id === draft.taskId)
-        const prompt = revisionPrompt(data, member, task, body, guidance)
+        const { prompt, omitted } = revisionPrompt(data, member, task, body, guidance)
         const next = readyDraft(await ask(member, prompt, () => translate(profile.language, 'demoRevision'), profile.usePoints))
         if (!next.body) throw new EngineError('engineEmpty')
         await persist(() => {
@@ -502,6 +732,7 @@ export function createOffice(host: Host) {
             .slice(-versionLimit)
           draft.body = next.body
           draft.questions = next.questions
+          draft.omittedDocuments = omitted
           draft.status = 'new'
           markReviewed()
           delete draft.revising
@@ -575,19 +806,7 @@ export function createOffice(host: Host) {
         advance()
         return 'queueFull'
       }
-      await persist(() => {
-        const task: Task = {
-          id: crypto.randomUUID(), text,
-          ...(transcript && { screenshotText: transcript }),
-          ...(memberId && { directTo: memberId }),
-          ...(office.topic && { topic: office.topic }),
-          createdAt: host.now().toISOString(), status: 'queued', steps: [], summary: '',
-        }
-        office.tasks = [task, ...office.tasks].slice(0, turnLimit)
-        const profile = office.profile!
-        const progress = profile.firstDay ??= {}
-        progress.submitted = true
-      })()
+      mutate(() => enqueue(text, memberId, transcript))
       advance()
     },
     newTopic: persist(() => {
@@ -600,6 +819,10 @@ export function createOffice(host: Host) {
     cancelTask: persist(id => {
       requireValid(office.tasks.some(task => task.id === id && task.status === 'queued'))
       office.tasks = office.tasks.filter(task => task.id !== id)
+      const schedule = office.shop?.schedules?.find(job => job.pendingTask === id)
+      if (schedule) delete schedule.pendingTask
+      const todo = office.shop?.todos?.find(item => item.taskId === id)
+      if (todo) delete todo.taskId
     }),
     async redoTask(id) {
       const task = office.tasks.find(task => task.id === id)
@@ -622,24 +845,31 @@ export function createOffice(host: Host) {
 
   // Keep mutations synchronous through persistence, so a failed write can roll back
   // without overwriting a later edit. Jobs persist their own intermediate steps.
-  function persist<Args extends unknown[]>(change: (...args: Args) => void) {
-    return async (...args: Args) => {
-      const previous = { ...office, ...structuredClone({
-        profile: office.profile, members: office.members, furniture: office.furniture, drafts: office.drafts,
-        dutyOwners: office.dutyOwners,
-      }) }
-      try {
-        change(...args)
-        save()
-      } catch (error) {
-        office = previous
-        throw error
-      }
+  function mutate(change: () => void) {
+    const previous = { ...office, ...structuredClone({
+      profile: office.profile, members: office.members, furniture: office.furniture, drafts: office.drafts,
+      dutyOwners: office.dutyOwners, shop: office.shop,
+    }) }
+    try {
+      change()
+      save()
+    } catch (error) {
+      office = previous
+      throw error
     }
   }
+  function persist<Args extends unknown[]>(change: (...args: Args) => void) {
+    return async (...args: Args) => mutate(() => change(...args))
+  }
+
   function start() {
-    notify()
-    advance()
+    if (host.shopDesktop) {
+      started = true
+      tick()
+    } else {
+      notify()
+      advance()
+    }
     if (cloud?.hasAccount()) void refresh().then(result => {
       if (typeof result === 'string') {
         syncFailed = true
@@ -650,5 +880,24 @@ export function createOffice(host: Host) {
   const receipt = persist((memberId: string, title: string, body: string) => {
     office.drafts.unshift({ id: crypto.randomUUID(), taskId: '', memberId, title, body, status: 'new' })
   })
-  return { actions, officeView, lineOffice, notify, start, receipt }
+  const snapshot = () => structuredClone(office)
+  const busy = () => running || office.drafts.some(draft => draft.revising)
+  const markBackup = persist(() => {
+    if (office.profile) (office.shop ??= {}).backupAt = +host.now()
+  })
+  function restore(next: Office) {
+    requireValid(!busy())
+    const oldDuties = office.dutyOwners
+    if (next.profile) {
+      const shop = next.shop ??= {}
+      shop.backupAt = +host.now()
+      next.dutyOwners = Object.fromEntries(Object.entries(oldDuties ?? {}).filter(([, id]) =>
+        next.members.some(member => member.id === id)))
+    }
+    mutate(() => { office = next })
+    startup = true
+    tick()
+  }
+  return { actions, officeView, lineOffice: officeView, notify, start, stop, receipt, countReply,
+    loadOffice, snapshot, restore, markBackup, busy }
 }

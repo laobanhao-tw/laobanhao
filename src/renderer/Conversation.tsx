@@ -69,7 +69,7 @@ export function Latest({ data, openRef, open }: { data: OfficeView; openRef: Ref
     : task.summary
   return <>
     <div className="latest">
-      <p className="latest-owner"><strong>{data.profile!.ownerName}</strong> {task.text}</p>
+      <p className="latest-owner"><strong>{data.profile!.ownerName}</strong> {task.scheduleId && <small>{t('scheduled')} </small>}{task.text}</p>
       <p className="latest-reply" role="status"><strong>{assistant.name}</strong> {reply}</p>
     </div>
     <div className="latest-actions">
@@ -86,8 +86,8 @@ function NewTopic({ data }: { data: OfficeView }) {
     onClick={() => act(window.office.newTopic())}>{t('newTopic')}</button>
 }
 
-export function Thread({ data, openDraft, close, children }: {
-  data: OfficeView; openDraft: (id: string) => void; close: () => void; children: ReactNode
+export function Thread({ data, openDraft, close, children, today, target }: {
+  data: OfficeView; openDraft: (id: string) => void; close: () => void; children: ReactNode; today: ReactNode; target?: { id: string }
 }) {
   const section = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -104,11 +104,12 @@ export function Thread({ data, openDraft, close, children }: {
       <small>{children}</small>
       <button onClick={close}>{t('backToOffice')}</button>
     </div>
-    <Conversation data={data} openDraft={openDraft} />
+    {today}
+    <Conversation data={data} openDraft={openDraft} target={target} />
   </section>
 }
 
-function Conversation({ data, openDraft }: { data: OfficeView; openDraft: (id: string) => void }) {
+function Conversation({ data, openDraft, target }: { data: OfficeView; openDraft: (id: string) => void; target?: { id: string } }) {
   const list = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
   const assistant = data.members.find(member => member.isAssistant)!
@@ -123,6 +124,10 @@ function Conversation({ data, openDraft }: { data: OfficeView; openDraft: (id: s
   useLayoutEffect(() => {
     if (pinned.current && list.current) list.current.scrollTop = list.current.scrollHeight
   }, [data.tasks, data.topic, data.drafts])
+  useEffect(() => {
+    if (!target) return
+    list.current?.querySelector<HTMLElement>('[data-task-id="' + CSS.escape(target.id) + '"]')?.scrollIntoView({ block: 'nearest' })
+  }, [target])
   const divider = <div className="topic-divider">{t('topicDivider')}</div>
   return <div className="conversation" ref={list} role="log" aria-label={t('conversation')} tabIndex={0}
     onScroll={event => {
@@ -134,9 +139,10 @@ function Conversation({ data, openDraft }: { data: OfficeView; openDraft: (id: s
       const questions = questionCount(drafts)
       return <Fragment key={task.id}>
         {(task.topic ?? 0) !== (tasks[index - 1]?.topic ?? 0) && divider}
-        <article className="turn">
+        <article className="turn" data-task-id={task.id}>
           <div className="owner-message">
             <div className="row"><strong>{data.profile!.ownerName}</strong>
+              {task.scheduleId && <small>{t('scheduled')}</small>}
               {!!task.directTo && <small>{t('directRecipient', { name: memberName(data, task.originalRecipient ?? task.directTo) })}</small>}
               {!!task.originalRecipient && <small>{t('reassignedTo', { name: memberName(data, task.directTo!) })}</small>}
             </div>

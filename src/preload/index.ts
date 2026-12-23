@@ -2,6 +2,8 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { API, OfficeView } from '../shared/model'
 
 const api: API = {
+  shop: action => ipcRenderer.invoke('shop', action),
+  backup: action => ipcRenderer.invoke('backup', action),
   bankHost: url => ipcRenderer.invoke('bankHost', url),
   finance: action => ipcRenderer.invoke('finance', action),
   onBankPreview: listener => {

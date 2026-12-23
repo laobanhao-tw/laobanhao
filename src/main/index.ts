@@ -1,11 +1,14 @@
 /// <reference types="electron-vite/node" />
+import { BackupError } from '../core/backup'
+import { restoreBackupFile, saveBackupFile } from './backup'
+import type { Office } from '../shared/model'
 import { app, BrowserWindow, Notification, clipboard, dialog, ipcMain, net, safeStorage, session, shell } from 'electron'
 import { autoUpdater } from 'electron-updater'
 import { financeStore } from './finance'
 import { mailbox, mailSource } from './mailbox'
 import { bankTest, bankUrl } from './bankGuard'
 import { openBank } from './bank'
-import { bookkeeper, hasPaymentWork } from '../shared/finance'
+import { bookkeeper, hasPaymentWork, taipeiDate, validDate } from '../shared/finance'
 import { updates } from './updater'
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -44,15 +47,32 @@ let lang: Language = 'zh-TW'
 app
   .whenReady()
   .then(() => {
+    // Test-only Taipei scheduling clock. It advances with elapsed real time.
+    const testTime = !app.isPackaged ? Date.parse(process.env.LAOBANHAO_TEST_NOW ?? '') : NaN
+    const offset = Number.isFinite(testTime) ? testTime - Date.now() : 0
+    const now = () => new Date(Date.now() + offset)
+    const usageFile = join(root, 'usage.json')
+    const test = bankTest(app.isPackaged)
+    const ledger = financeStore(root, safeStorage, test)
     let paymentDuty = false
+    let backupRunning = false
     function updatePaymentDuty(data: FinanceView) {
       paymentDuty = !!data.mail || hasPaymentWork(data)
     }
-    const { actions, officeView, lineOffice, notify, start, receipt } = createOffice({
+    const office = createOffice({
+      shopDesktop: true,
+      loadUsage: () => {
+        try {
+          const data = JSON.parse(readFileSync(usageFile, 'utf8'))
+          return Array.isArray(data) ? data.filter(row => row && validDate(row.day) && typeof row.memberId === 'string' &&
+            Number.isSafeInteger(row.count) && row.count > 0) : []
+        } catch { return [] }
+      },
+      saveUsage: usage => write(usageFile, JSON.stringify(usage)),
       cloud, store, online: () => net.isOnline(), pricing: site && site + '/pricing/',
       load: () => existsSync(file) ? readFileSync(file, 'utf8') : null,
       save: json => write(file, json),
-      now: () => new Date(),
+      now,
       desktop: {
         focused: () => win.isDestroyed() || win.isFocused(),
         badge: count => { app.setBadgeCount(count) },
@@ -72,8 +92,11 @@ app
         const status = line?.view()
         const liveDuties: Duty[] = []
         if (status) liveDuties.push('line')
+        let paymentsWaiting: number | undefined
         if (paymentDuty) liveDuties.push('payments')
-        return { liveDuties, line: status, currentVersion: app.getVersion(),
+        try { paymentsWaiting = ledger.waiting() ?? (paymentDuty ? 0 : undefined) }
+        catch { /* The finance dialog handles unreadable data. */ }
+        return { liveDuties, line: status, paymentsWaiting, currentVersion: app.getVersion(),
           update: software.read(officeView().profile?.language ?? 'zh-TW') }
       },
       copy: body => clipboard.writeText(body),
@@ -98,6 +121,7 @@ app
         return runEngine(engine, { prompt, cwd, demo, key, model: member.model, builtin })
       },
     })
+    const { actions, officeView, notify, start, stop, receipt, countReply } = office
     lang = officeView().profile?.language ?? 'zh-TW'
     app.dock?.setIcon(icon)
     win = new BrowserWindow({
@@ -131,9 +155,7 @@ app
         })
         return response === 1
       })
-    if (cloud) line = lineClient(root, safeStorage, cloud, base, lineBase(app.isPackaged), lineOffice, key, () => net.isOnline(), notify)
-    const test = bankTest(app.isPackaged)
-    const ledger = financeStore(root, safeStorage, test)
+    if (cloud) line = lineClient(root, safeStorage, cloud, base, lineBase(app.isPackaged), officeView, key, () => net.isOnline(), notify, undefined, countReply)
     const finance = mailbox(root, safeStorage, ledger, mailSource(app.isPackaged), notify)
     try {
       paymentDuty = finance.configured() || ledger.hasDuty()
@@ -144,7 +166,7 @@ app
     app.once('before-quit', finance.stop)
     let bank: BrowserWindow | undefined
     let setup: BrowserWindow | undefined
-    win.on('closed', () => { finance.stop(); line?.stop(); bank?.destroy(); setup?.destroy() })
+    win.on('closed', () => { stop(); finance.stop(); line?.stop(); bank?.destroy(); setup?.destroy() })
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     win.webContents.on('will-navigate', (event) => event.preventDefault())
     session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
@@ -154,6 +176,46 @@ app
     })
     const handlers: Omit<API, 'onChange'> = {
       ...shared,
+      async backup(action) {
+        requireValid(action === 'save' || action === 'restore')
+        if (backupRunning) return 'backupBusy'
+        backupRunning = true
+        const language = officeView().profile?.language ?? 'zh-TW'
+        const filters = [{ name: translate(language, 'backup'), extensions: ['laobanhao'] }]
+        try {
+          if (action === 'save') {
+            const { canceled, filePath } = await dialog.showSaveDialog(win, {
+              title: translate(language, 'backupSave'), defaultPath: '老闆好備份-' + taipeiDate(+now()) + '.laobanhao', filters,
+            })
+            if (canceled || !filePath) return 'cancelled'
+            requireValid(filePath.toLowerCase().endsWith('.laobanhao'))
+            saveBackupFile(filePath, office.snapshot())
+            await office.markBackup()
+            return 'saved'
+          }
+          const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+            title: translate(language, 'backupRestore'), filters, properties: ['openFile'],
+          })
+          if (canceled) return 'cancelled'
+          return await restoreBackupFile(filePaths[0], root, office, async (current, next) => {
+            const counts = (data: Office) => ({
+              people: data.members.length, tasks: data.tasks.length, drafts: data.drafts.length,
+              todos: data.shop?.todos?.length ?? 0, jobs: data.shop?.schedules?.length ?? 0,
+              docs: data.shop?.documents?.length ?? 0,
+            })
+            const { response } = await dialog.showMessageBox(win, {
+              type: 'warning', title: translate(language, 'backupRestore'), message: translate(language, 'backupConfirm'),
+              detail: translate(language, 'backupCurrent', counts(current)) + '\n' + translate(language, 'backupIncoming', counts(next)),
+              buttons: [translate(language, 'cancel'), translate(language, 'backupReplace')], defaultId: 0, cancelId: 0,
+            })
+            return response === 1
+          }, +now())
+        } catch (error) {
+          if (error instanceof BackupError) return error.kind
+          if (action === 'restore') return 'backupInvalid'
+          throw error
+        } finally { backupRunning = false }
+      },
       async bankHost(url) {
         const bank = bankUrl(url, test)
         requireValid(officeView().profile && bank && !bank.url.search && !bank.url.hash)
@@ -165,9 +227,8 @@ app
         const language = data.profile.language
         const result = await finance.run(action, id => !!line?.view()?.items.some(item => item.id === id && item.status === 'new'))
         if (typeof result === 'string') return result
-        const previousDuty = paymentDuty
         updatePaymentDuty(result)
-        if (previousDuty !== paymentDuty) notify()
+        notify()
         if (action.type === 'clear' || action.type === 'disable') bank?.destroy()
         if (action.type === 'address' || action.type === 'open') {
           if (action.type === 'address') bank?.destroy()

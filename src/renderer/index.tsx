@@ -1,3 +1,4 @@
+import { ShopDialog, Today, type ShopTab, type TodayLinks } from './Shop'
 import { FirstDay, Latest, submitMessage, Thread } from './Conversation'
 import { memberName, questionCount } from '../shared/officeFlow'
 import { BusinessDialog } from './Business'
@@ -70,7 +71,7 @@ function SoftwareUpdate({ dismiss }: { dismiss?: () => void }) {
     </section>
   )
 }
-function Settings({ profile, close }: { profile: Profile } & Close) {
+function Settings({ profile, close, openShop }: { profile: Profile; openShop: (tab: ShopTab) => void } & Close) {
   const cloud = useOffice(s => s.data?.cloud)
   const [businessOpen, showBusiness] = useState(false)
   const [lineOpen, showLine] = useState(false)
@@ -83,6 +84,10 @@ function Settings({ profile, close }: { profile: Profile } & Close) {
     <Modal title={t('settings')} close={close}>
       {!web && <button className="line-connect" onClick={() => openFinance()}>{t('finance')}</button>}
       <button className="line-connect" onClick={() => showBusiness(true)}>{t('businessFacts')}</button>
+      <div className="row shop-actions shop-settings">
+        {(['today', 'schedules', 'todos', 'usage', 'documents', 'backup'] as const).map(tab =>
+          <button key={tab} onClick={() => openShop(tab)}>{t(tab)}</button>)}
+      </div>
       {businessOpen && <BusinessDialog business={profile.business} close={() => showBusiness(false)} />}
       {web && <InstallHelp />}
       {web && <DesktopOnly line />}
@@ -121,6 +126,7 @@ function History({ data, close }: { data: Office } & Close) {
         <article className="history" key={task.id}>
           <div className="row">
             <time>{new Date(task.createdAt).toLocaleString(data.profile!.language)}</time>
+            {task.scheduleId && <small>{t('scheduled')}</small>}
             <small>{t(task.interrupted ? 'interrupted' : task.status)}</small>
           </div>
           <h3>{task.text}</h3>
@@ -264,6 +270,7 @@ function DraftCard({ draft, member, former, visible, showNew, target }: {
     </article>}
     {open && <Modal title={title} close={close} wide>
       {former && <p>{t('formerName', { name: member.name })}</p>}
+      {!!draft.omittedDocuments?.length && <p className="hint">{t('docOmitted', { titles: draft.omittedDocuments.join('、') })}</p>}
       {questions}
       <label>
         {t('draft')}
@@ -288,12 +295,13 @@ function QuestionCount({ count }: { count: number }) {
     <span aria-hidden="true">? </span>{count}
   </b>
 }
-function Inbox({ data, target }: { data: OfficeView; target?: { id: string } }) {
+function Inbox({ data, target }: { data: OfficeView; target?: { id: string; line?: boolean } }) {
   const line = data.line?.active ? data.line : undefined
   const [selected, select] = useState<Draft['status'] | 'lineSent'>('new')
   useEffect(() => {
     const draft = data.drafts.find(draft => draft.id === target?.id)
-    if (draft) select(draft.status)
+    if (target?.line) select('new')
+    else if (draft) select(draft.status)
   }, [target])
   const tab = !line && selected === 'lineSent' ? 'new' : selected
   const waiting = line?.items.filter(i => i.status === 'new').length ?? 0
@@ -344,7 +352,7 @@ function Inbox({ data, target }: { data: OfficeView; target?: { id: string } }) 
           <Problem key={i} failure={failure} />
         ))}
         {sent.map(item => <SentCard key={item.id} item={item} />)}
-        {line && items.map(item => <LineCard key={item.id} item={item} line={line} />)}
+        {line && items.map(item => <LineCard key={item.id} item={item} line={line} focus={target?.line && target.id === item.id ? target : undefined} />)}
         {data.drafts.map(draft => {
           const member = data.members.find(m => m.id === draft.memberId)
           return <DraftCard key={draft.id} member={member ?? data.formerMembers!.find(m => m.id === draft.memberId)!}
@@ -423,16 +431,43 @@ function Desktop({ data }: { data: OfficeView }) {
   const software = useOffice(s => s.data?.update)
   const [dismissed, dismiss] = useState<string>()
   const [drafts, showDrafts] = useState(false)
-  const [target, focusDraft] = useState<{ id: string }>()
+  const [target, focusDraft] = useState<{ id: string; line?: boolean }>()
+  const [shopTab, setShop] = useState<ShopTab | undefined>(() =>
+    data.shopDesktop && data.shop?.schedules?.some(job => job.missed) ? 'schedules' : undefined)
+  const [taskTarget, focusTask] = useState<{ id: string }>()
   const [thread, showThread] = useState(false)
   const threadButton = useRef<HTMLButtonElement>(null)
   function closeThread() {
     showThread(false)
+    focusTask(undefined)
     setTimeout(() => threadButton.current?.focus())
   }
   function openDraft(id: string) {
     if (web) { showThread(false); showDrafts(true) }
     focusDraft({ id })
+  }
+  const jump = () => { set(undefined); setShop(undefined) }
+  const links: TodayLinks = {
+    open: setShop,
+    drafts: () => {
+      const draft = data.drafts.find(d => d.status === 'new')
+      if (draft) { jump(); openDraft(draft.id) }
+    },
+    questions: () => {
+      const draft = data.drafts.find(d => d.status === 'new' && d.questions?.length)
+      if (draft) { jump(); openDraft(draft.id) }
+    },
+    payments: () => { jump(); openFinance() },
+    line: () => {
+      const id = data.line?.items.find(item => item.status === 'new')?.id
+      if (id) { jump(); focusDraft({ id, line: true }) }
+    },
+  }
+  function openTask(id: string) {
+    jump()
+    showDrafts(false)
+    showThread(true)
+    focusTask({ id })
   }
   const [text, write] = useState('')
   const [submitting, submit] = useState(false)
@@ -471,13 +506,15 @@ function Desktop({ data }: { data: OfficeView }) {
       </header>
       <main className={drafts ? 'workspace show-drafts' : 'workspace'}>
         <div className={thread ? 'left thread-open' : 'left'}>
-          {thread && <Thread data={data} openDraft={openDraft} close={closeThread}>{who}</Thread>}
+          {thread && <Thread data={data} openDraft={openDraft} close={closeThread} target={taskTarget}
+            today={<Today data={data} links={links} />}>{who}</Thread>}
           <Floor members={data.members} furniture={data.furniture} drafts={data.drafts} task={task} edit={set} />
           <section className="composer">
             <div className="row conversation-bar">
               <Person {...assistant.look} />
               {data.tasks.length ? <Latest data={data} openRef={threadButton} open={() => showThread(true)} /> : <>
-                <h3>{t('conversation')}</h3>
+                {web ? <h3>{t('conversation')}</h3> : <button className="link small" ref={threadButton}
+                  aria-label={t('openThread')} onClick={() => showThread(true)}>{t('conversation')}</button>}
                 <small>{who}</small>
               </>}
             </div>
@@ -532,7 +569,8 @@ function Desktop({ data }: { data: OfficeView }) {
           <SoftwareUpdate dismiss={() => dismiss(software.version)} />}
       </div>
       {!web && <Finance />}
-      {panel === 'settings' && <Settings profile={profile} close={close} />}
+      {panel === 'settings' && <Settings profile={profile} close={close} openShop={setShop} />}
+      {shopTab && <ShopDialog key={shopTab} tab={shopTab} links={links} openTask={openTask} close={() => setShop(undefined)} />}
       {panel === 'business' && <BusinessDialog business={profile.business} close={close} />}
       {panel === 'tasks' && <History data={data} close={close} />}
       {panel === 'hire' && full && <FullOffice data={data} edit={set} close={close} />}

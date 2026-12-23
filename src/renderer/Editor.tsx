@@ -1,3 +1,4 @@
+import { ShopDialog } from './Shop'
 import { useEffect, useId, useState } from 'react'
 import {
   claudeModels, engines, hasModelChoice, instructionsLimit, remainingSeats, shirts, validModelName,
@@ -23,6 +24,7 @@ export function Editor({ member, profile, close }: { member?: Member; profile: P
     roleId: '',
     look: { seed: freshSeed(office.members.map(m => m.look.seed)), shirt: shirts[1] },
   })
+  const [schedules, showSchedules] = useState(false)
   const [rule, setRule] = useState('')
   const memory = data.memory ?? []
   const [available, setAvailable] = useState<Availability>()
@@ -65,6 +67,8 @@ export function Editor({ member, profile, close }: { member?: Member; profile: P
           else setSending(false)
         }}>{t('sendDirect')}</button>
       </div>}
+      {member && <button onClick={() => showSchedules(true)}>{t('schedules')}</button>}
+      {schedules && <ShopDialog tab="schedules" memberId={member?.id} close={() => showSchedules(false)} />}
       {window.office.finance && member && bookkeeper(office).id === member.id &&
         <button onClick={() => openFinance()}>{t('finance')}</button>}
       {!member && office.cloud?.packs.map(pack => {

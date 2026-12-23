@@ -1321,3 +1321,29 @@ dialog:has(> .reading-plan) { width: min(480px, 92vw); height: fit-content; inse
 .plate:has(.working, .waiting) { flex-wrap: wrap; justify-content: center; gap: 0 4px }
 .plate small { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .desk .waiting { color: #624319; background: #fff0c9 }
+
+.shop-panel, .shop-form, .shop-today { display: grid; gap: 8px; min-width: 0; overflow-wrap: anywhere }
+.shop-settings { margin-bottom: 12px }
+.shop-panel > button, .shop-form > button { justify-self: start }
+.shop-panel button, .shop-settings button, .shop-today button { white-space: nowrap }
+.shop-actions { flex-wrap: wrap; gap: 8px }
+.shop-item { padding-block: 8px; border-top: 1px solid var(--line); min-width: 0 }
+.shop-item p, .shop-panel p { margin-block: 0 6px; white-space: pre-wrap }
+.shop-form input:not([type=checkbox]), .shop-form select, .shop-form textarea { width: 100%; min-width: 0; max-width: 100% }
+.shop-form fieldset { min-width: 0; border: 1px solid var(--line); border-radius: 12px }
+.shop-check { min-width: 0; gap: 8px; align-items: center }
+.shop-check input { flex: none }
+.shop-usage { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: center; gap: 8px }
+.shop-usage meter { width: 100% }
+.shop-today {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  padding: 8px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+/* ponytail: today's links scroll inside the card when the thread has little vertical room. */
+.thread .shop-today { flex: none; max-height: 42%; overflow: auto }
+.shop-today-rows { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 8px }
+.shop-today-rows > .shop-item { width: 100% }

@@ -1,5 +1,6 @@
+import { workPromptLimit } from '../shared/cloud'
 import { outputContract, parseDraft, readyDraft } from './draftLoop'
-import { memberContext, quotedData, quotedJSON } from './business'
+import { documentPrompt, memberContext, quotedData, quotedJSON } from './business'
 import { translate, type Key } from '../shared/i18n'
 import { memberRole, roles } from '../shared/roles'
 import { EngineError } from './engine'
@@ -93,12 +94,12 @@ export function failure(member: WorkingMember, error: unknown): Failure {
   return { engine: member.engine, kind: error instanceof EngineError ? error.kind : 'engineProvider' }
 }
 
-function context(office: OfficeView, member: Member) {
+function context(office: OfficeView, member: Member, documents: string[]) {
   const profile = office.profile!
   const lang = profile.language
   const job = memberRole(member, office.cloud?.packs)!
   return [
-    memberContext(office, member),
+    memberContext(office, member, documents),
     lang === 'zh-TW' ? '必須遵守的工作限制：' : 'Required limits for this role:',
     ...job.wontDo.map(limit => '- ' + limit[lang]),
     'Only return text. Do not use tools, post or send anything. Avoid em dashes and do not open with the owner’s name followed by a comma.',
@@ -106,15 +107,19 @@ function context(office: OfficeView, member: Member) {
   ].join('\n')
 }
 
+function memberPrompt(office: OfficeView, member: Member, tail: string) {
+  const limit = (member.engine ?? office.profile!.defaultEngine) === 'builtin' ? workPromptLimit : Infinity
+  return documentPrompt(office, member, documents => context(office, member, documents) + '\n' + tail, limit)
+}
+
 export function revisionPrompt(office: OfficeView, member: Member, task: Task | undefined, body: string,
   guidance: { instruction: string } | { answers: { q: string; a: string }[] }) {
   const lang = office.profile!.language
-  return [
-    context(office, member),
+  return memberPrompt(office, member, [
     quotedData({ task: task?.text ?? null, attachment: task?.screenshotText, draft: body, ...guidance },
       translate(lang, 'revisionRule')),
     outputContract(lang),
-  ].join('\n')
+  ].join('\n'))
 }
 
 export function earlierConversation(tasks: Task[], task: Task): { owner: string; assistant: string }[] {
@@ -150,6 +155,7 @@ export async function perform(office: OfficeView, task: Task, ask: Ask, save: ()
   const request = { ownerRequest: task.text, [t('screenshotContents')]: task.screenshotText,
     ...(earlier.length && { [t('earlierConversation')]: earlier }) }
   let plan: Awaited<ReturnType<typeof getPlan>> | undefined
+  let plannerOmitted: string[] = []
   if (retryIndex === undefined && task.directTo) {
     const recipient = team.find(member => member.id === task.directTo)
     if (recipient) plan = [{ to: recipient.id, instruction: task.text }]
@@ -157,21 +163,18 @@ export async function perform(office: OfficeView, task: Task, ask: Ask, save: ()
   } else if (retryIndex === undefined) {
     task.phase = 'planning'
     save()
+    const planner = memberPrompt(office, boss, [
+      quotedData({ ...request, team: team.map(m => {
+        const job = memberRole(m, packs)!
+        return { id: m.id, role: job.summary[lang], ...(m.customPosition && { title: job.name[lang] }) }
+      }) }),
+      // ponytail: the planner stays within three steps unless the owner explicitly lists more.
+      t('planRule'),
+      outputContract(lang),
+    ].join('\n'))
+    plannerOmitted = planner.omitted
     plan = await getPlan(
-      () => ask(
-        boss,
-        [
-          context(office, boss),
-          quotedData({ ...request, team: team.map(m => {
-            const job = memberRole(m, packs)!
-            return { id: m.id, role: job.summary[lang], ...(m.customPosition && { title: job.name[lang] }) }
-          }) }),
-          // ponytail: the planner stays within three steps unless the owner explicitly lists more.
-          t('planRule'),
-          outputContract(lang),
-        ].join('\n'),
-        () => demoPlan(team, task.text),
-      ),
+      () => ask(boss, planner.prompt, () => demoPlan(team, task.text)),
       team.map(m => m.id),
       boss.id,
       task.text,
@@ -207,12 +210,11 @@ export async function perform(office: OfficeView, task: Task, ask: Ask, save: ()
     delete step.failure
     save()
     try {
-      const prompt = [
-        context(office, member),
+      const { prompt, omitted } = memberPrompt(office, member, [
         quotedData({ ...request, assignment: step.instruction }),
         t('assignmentRule'),
         outputContract(lang),
-      ].join('\n')
+      ].join('\n'))
       const draft = direct ?? readyDraft(await ask(member, prompt, () => {
         const key = job.channel && job.department === 'support' ? 'sampleSocial' : (('sample_' + (roles.includes(job) ? job.id : 'assistant')) as Key)
         const sample = t(key, { business: p.businessName, subject: step.instruction, channel: job.channel ?? '' })
@@ -231,6 +233,7 @@ export async function perform(office: OfficeView, task: Task, ask: Ask, save: ()
         ...draft,
         status: 'new',
         channel: job.channel,
+        omittedDocuments: direct ? plannerOmitted : omitted,
       })
     } catch (error) {
       step.failure = failure(member, error)
@@ -247,8 +250,8 @@ export async function perform(office: OfficeView, task: Task, ask: Ask, save: ()
     try {
       task.summary = parseDraft(await ask(
         boss,
-        context(office, boss) + '\n' + quotedData({ results: task.steps, ...request }) +
-          '\nSummarize in one sentence: use ' + lang + '.',
+        memberPrompt(office, boss, quotedData({ results: task.steps, ...request }) +
+          '\nSummarize in one sentence: use ' + lang + '.').prompt,
         () => t('sampleSummary', { total: task.steps.length }),
       )).body
     } catch (error) {

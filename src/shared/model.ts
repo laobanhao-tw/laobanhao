@@ -1,3 +1,4 @@
+import type { ReplyUsage, Shop, ShopAction } from './shop'
 import type { CustomPosition } from './roles'
 import type { Reading } from './screenshots'
 import type { Business, BusinessNote } from './business'
@@ -91,6 +92,7 @@ export type Task = {
   createdAt: string
   status: Status | 'queued'
   topic?: number
+  scheduleId?: string
   directTo?: string
   originalRecipient?: string
   interrupted?: boolean
@@ -114,9 +116,11 @@ export type Draft = {
   versions?: string[]
   revising?: boolean
   revisionFailure?: Failure
+  omittedDocuments?: string[]
 }
 export type Duty = 'line' | 'payments'
 export type Office = {
+  shop?: Shop
   formerMembers?: Member[]
   dutyOwners?: Partial<Record<Duty, string>>
   topic?: number
@@ -137,6 +141,7 @@ export type LineIssue = 'lineFailed' | 'lineCustomerLimit' | 'lineDailyLimit' | 
   'lineNetwork' | 'lineOff' | 'linePaused' | 'lineInvalid' | 'lineChanged' | 'lineClear' | 'lineStorage'
 export type LineItem = {
   id: string; name: string; memberId: string; message: string; draft: string
+  omittedDocuments?: string[]
   replyUntil: number; status: 'new' | 'dismissed'; error?: LineIssue; drafting?: boolean
 }
 export type LineSent = {
@@ -156,8 +161,10 @@ export type LineAction =
   | { type: 'skip'; id: string; text: string }
   | { type: 'send'; id: string; text: string; route: 'reply' | 'push' }
   | { type: 'broadcast'; id: string; text: string }
-export type OfficeView = Office & { liveDuties?: Duty[]; canSee?: boolean; line?: LineView; pricing?: string; cloud?: CloudView; currentVersion?: string; update?: UpdateState }
+export type OfficeView = Office & { shopDesktop?: boolean; shopNow?: number; usage?: ReplyUsage; paymentsWaiting?: number; liveDuties?: Duty[]; canSee?: boolean; line?: LineView; pricing?: string; cloud?: CloudView; currentVersion?: string; update?: UpdateState }
 export type API = {
+  shop(action: ShopAction): Promise<void>
+  backup?(action: 'save' | 'restore'): Promise<'saved' | 'restored' | 'cancelled' | 'backupVersion' | 'backupSize' | 'backupInvalid' | 'backupBusy'>
   bankHost?(url: string): Promise<string>
   finance?(action: FinanceAction): Promise<FinanceView | MailIssue>
   onBankPreview?(receive: (rows: DepositRow[]) => void): () => void

@@ -2,10 +2,11 @@ import { connect } from '../core/cloud'
 import { createOffice } from '../core/office'
 import { packCache } from '../core/packs'
 import { siteUrl, type Pack } from '../shared/cloud'
+import type { ReplyUsage } from '../shared/shop'
 import { helpPages, type API, type Office } from '../shared/model'
 
 export const officeKey = 'laobanhao.office.v1'
-type Saved = { office?: Office; token?: string; packs?: Pack[] }
+type Saved = { office?: Office; token?: string; packs?: Pack[]; usage?: ReplyUsage }
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem' | 'removeItem'>
 
 export function browserOffice(storage: Storage, base: string, request = fetch): API {
@@ -42,6 +43,8 @@ export function browserOffice(storage: Storage, base: string, request = fetch): 
     load: () => saved.office ? JSON.stringify(saved.office) : null,
     save: json => write({ office: JSON.parse(json) }),
     now: () => new Date(),
+    loadUsage: () => saved.usage ?? [],
+    saveUsage: usage => write({ usage }),
     detect: async () => ({ builtin: true, demo: true, claude: false, chatgpt: false, antigravity: false, deepseek: false }),
     async run(member, _prompt, demo, builtin) {
       if (member.engine === 'builtin' && builtin) return builtin()

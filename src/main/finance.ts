@@ -163,5 +163,9 @@ export function financeStore(root: string, storage: Storage, test = false) {
       write(file, storage.encryptString(JSON.stringify(data)))
     return { ...data, choices }
   }
-  return Object.assign(run, { hasDuty: () => existsSync(file) && hasPaymentWork(load()) })
+  return Object.assign(run, {
+    hasDuty: () => existsSync(file) && hasPaymentWork(load()),
+    waiting: () => existsSync(file)
+      ? load().entries.filter(entry => entry.status === 'waiting' || entry.status === 'possible').length : undefined,
+  })
 }

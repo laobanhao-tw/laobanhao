@@ -1,3 +1,5 @@
+import { workPromptLimit } from '../shared/cloud'
+import { documentPrompt, memberContext } from '../core/business'
 import type { SafeStorage } from 'electron'
 import { createHmac, randomUUID, timingSafeEqual, webcrypto } from 'node:crypto'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
@@ -101,13 +103,13 @@ export { responder }
 
 // Customer jobs never enter the planner, summarizer, or the command dispatcher.
 export async function customerDraft(office: OfficeView, member: Member, history: Turn[], message: string,
-  cloud: Pick<Cloud, 'work'>, key: () => string, links: string[] = [], reserve: () => void = () => {}) {
+  cloud: Pick<Cloud, 'work'>, key: () => string, links: string[] = [], reserve: () => void = () => {}):
+  Promise<{ draft: string; check: string; omittedDocuments?: string[] }> {
   if (paymentText(message)) return { draft: '', check: '需要老闆' }
   const p = office.profile!
   const job = memberRole(member, office.cloud?.packs)!
   const engine = member.engine ?? p.defaultEngine
-  const context = [
-    member.instructions ?? job.instructions[p.language],
+  const rules = [
     ...new Set([...job.wontDo, ...(office.dutyOwners?.line ? role('line').wontDo : [])].map(limit => limit[p.language])),
     JSON.stringify({ business: p.businessName, kind: p.businessKind }),
     translate(p.language, 'lineDraftRule'),
@@ -116,9 +118,14 @@ export async function customerDraft(office: OfficeView, member: Member, history:
   const contract = outputContract(p.language, true)
   const recent = history.filter(turn => !paymentText(turn.text)).slice(-12)
   const quote = () => JSON.stringify({ history: recent, quotedCustomerText: message }).replaceAll('<', '\\u003c').replaceAll('>', '\\u003e')
-  // ponytail: fit recent history under the existing request budget with room for the fence.
-  while (recent.length && context.length + quote().length + contract.length > 23800) recent.shift()
-  const prompt = context + '\n<quoted-conversation>\n' + quote() + '\n</quoted-conversation>\n' + contract
+  const baseline = memberContext(office, member)
+  const render = (documents: string[]) => [documents.length ? memberContext(office, member, documents) : baseline, rules,
+    '<quoted-conversation>', quote(), '</quoted-conversation>', contract].join('\n')
+  // ponytail: keep recent history within the existing budget before adding optional reference documents.
+  const limit = workPromptLimit - 200
+  while (recent.length && render([]).length > limit) recent.shift()
+  const { prompt, omitted } = documentPrompt(office, member, render, limit)
+  const used = omitted.length ? { omittedDocuments: omitted } : {}
   if (engine === 'demo') {
     const greeting = /^(你好|您好|嗨|hi|hello)[!！。 ]*$/i.test(message)
     return { draft: translate(p.language, greeting ? 'lineGreeting' : 'lineDefault'), check: greeting ? '常見問題' : '需要老闆' }
@@ -137,10 +144,10 @@ export async function customerDraft(office: OfficeView, member: Member, history:
       // Check the original as well, so removing formatting cannot make an unsafe reply eligible.
       const routine = result.check === '常見問題' && safeAutomaticText(message, result.draft.trim(), links) &&
         body === result.draft.trim()
-      return { draft: cleanDraft(body), check: routine ? '常見問題' : '需要老闆' }
+      return { draft: cleanDraft(body), check: routine ? '常見問題' : '需要老闆', ...used }
     }
   } catch { /* Unstructured output is for review only. */ }
-  return { draft: readyDraft(raw).body, check: '需要老闆' }
+  return { draft: readyDraft(raw).body, check: '需要老闆', ...used }
 }
 
 type Incoming = LineItem & { user: string; token: string; timestamp: number; text: boolean; auto: boolean; history: Turn[] }
@@ -186,7 +193,7 @@ function append(chat: Conversation, turn: Turn) {
 }
 
 export function lineClient(root: string, storage: Storage, cloud: Cloud, relayBase: string, apiBase: string,
-  office: () => OfficeView, key: () => string, online: () => boolean, notify: () => void, request = fetch) {
+  office: () => OfficeView, key: () => string, online: () => boolean, notify: () => void, request = fetch, countReply?: (id: string) => void) {
   const file = join(root, 'line.bin')
   const serverNow = () => Date.now() + cloud.relayOffset
   const archive = (id: string) => join(root, 'line-' + Buffer.from(id).toString('hex') + '.bin')
@@ -218,8 +225,8 @@ export function lineClient(root: string, storage: Storage, cloud: Cloud, relayBa
     if (!c) return
     const { name, basicId, active, paused, dropped, automatic, holding, links } = c
     return { name, basicId, active, paused, dropped, automatic, holding, links, left, issue: warning,
-      items: c.items.map(({ id, name, memberId, message, draft, replyUntil, status, error, drafting }) =>
-        ({ id, name, memberId, message, draft, replyUntil: replyUntil ? replyUntil - cloud.relayOffset : 0, status, error, drafting })),
+      items: c.items.map(({ id, name, memberId, message, draft, replyUntil, status, error, drafting, omittedDocuments }) =>
+        ({ id, name, memberId, message, draft, replyUntil: replyUntil ? replyUntil - cloud.relayOffset : 0, status, error, drafting, omittedDocuments })),
       sent: c.sent.map(({ user, ...item }) => item),
       today: answers(c, Date.now()).length, cap: cap() }
   }
@@ -445,6 +452,8 @@ export function lineClient(root: string, storage: Storage, cloud: Cloud, relayBa
           const limit = reserveDraft(c, item.user)
           if (limit) throw new Problem(limit)
         })
+        if (result.draft && (member.engine ?? data.profile!.defaultEngine) !== 'demo') countReply?.(member.id)
+        item.omittedDocuments = result.omittedDocuments
         item.draft = result.draft
         check = result.check
       } catch (e) {

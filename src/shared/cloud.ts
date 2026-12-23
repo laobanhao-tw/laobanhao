@@ -1,5 +1,7 @@
 import type { Role, Text } from './roles'
 
+// ponytail: keep work prompts inside the built-in AI request limit.
+export const workPromptLimit = 24_000
 export const cloudUrl = 'https://laobanhao.pages.dev'
 export const siteUrl = 'https://laobanhao.pages.dev'
 

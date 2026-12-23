@@ -1,3 +1,4 @@
+import { ShopDialog } from './Shop'
 import type { Business } from '../shared/business'
 import { BusinessFields, setupBusinessFields } from './Business'
 import { web } from './Phone'
@@ -92,6 +93,7 @@ function Mascot() {
   )
 }
 export function Setup() {
+  const [backingUp, showBackup] = useState(false)
   const language = useOffice((s) => s.lang)
   const cloud = useOffice(s => s.data?.cloud)
   const [step, go] = useState(0)
@@ -172,6 +174,8 @@ export function Setup() {
               }}
             />
           )}
+          {step === 0 && window.office.backup && <button onClick={() => showBackup(true)}>{t('backupRestore')}</button>}
+          {backingUp && <ShopDialog tab="backup" close={() => showBackup(false)} />}
           {step === 1 && (
             <label>
               {t('ownerName')}

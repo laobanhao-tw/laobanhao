@@ -197,7 +197,13 @@ LINE Pay、綠界、藍新的自動查帳，之後開放。
 
 **工作和草稿存在哪裡？**
 
-「工作紀錄」可以查看過去的分工。辦公室資料和草稿都存在這台電腦的 `office.json`，能直接讀取，請妥善保管。備份前先關閉程式。DeepSeek 密鑰由電腦加密後另外儲存。
+「工作紀錄」可以查看過去的分工。辦公室資料和草稿都存在這台電腦的 `office.json`。可以在電腦版的「設定」→「備份」儲存或還原 `.laobanhao` 檔。還原前會先備份目前的辦公室。備份不含收款資料、連線憑證和 LINE 客人訊息，點數留在這台電腦的帳號。
+
+**每天開店要做的事**
+
+在「設定」或夥伴卡片新增「定時工作」。工作按台灣時間執行，電腦版關閉期間錯過的工作可在下次開啟時補做。可以把「待辦」交給夥伴，核准草稿後會勾選完成。完整對話上方的「今天」會列出等你處理的工作。「設定」裡也能查看「用量」，或把價目表與店規放進「公司文件」供指定夥伴參考。
+
+僅供未封裝的 Electron 測試使用，可用 `LAOBANHAO_TEST_NOW=2027-01-01T08:59:00+08:00` 設定啟動時間。時鐘會隨實際時間往前走，封裝版會忽略這個設定。
 
 ## 授權
 
@@ -270,15 +276,22 @@ Automatic checks for LINE Pay, ECPay and NewebPay are coming later.
 
 ![Payment matching: expected payments beside the deposits they matched](docs/screenshots/finance-list.png)
 
+### Daily shop work
+
+Create scheduled jobs in Settings or on a teammate’s card. They follow Taiwan time and run while the desktop app is open. When you return, you can catch up on missed jobs. Assign to-dos to teammates and approve their drafts to mark those items done. Today appears above the full conversation. Settings also has Usage, Company documents, and desktop Backup. Restore saves a copy of the current office first. Backups exclude payment data, connection credentials, and customer LINE messages. Points stay with this computer’s account.
+
 ### Development
 
 Use Node.js 22 and a graphical desktop for Electron. The screenshot walk saves Traditional Chinese views in `docs/screenshots/`.
+
+Set `LAOBANHAO_TEST_NOW=2027-01-01T08:59:00+08:00` to start an unpackaged Electron test at a fixed time. The clock advances with real elapsed time. Packaged apps ignore this setting.
 
 ```sh
 npm ci
 npm run dev
 npm run typecheck
 npm test
+npm run build:web
 npm run screenshots
 npm run e2e -- --trace off
 ```

@@ -17,7 +17,7 @@
     "dist:win": "npm run build && electron-builder --win nsis --publish never",
     "typecheck": "tsc --noEmit",
     "test": "vitest run tests/unit",
-    "screenshots": "npm run build && playwright test office.spec.ts cloud.spec.ts line-setup.spec.ts update.spec.ts finance.spec.ts --trace off",
+    "screenshots": "npm run build && playwright test office.spec.ts cloud.spec.ts line-setup.spec.ts update.spec.ts finance.spec.ts shop.spec.ts --trace off",
     "e2e": "npm run build && playwright test --trace off"
   },
   "dependencies": {

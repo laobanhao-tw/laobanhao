@@ -56,7 +56,7 @@ it.each(['zh-TW', 'en'] as const)('puts the %s contract after the last fence in 
   expect(office.drafts[0].body).toBe('Taiwan main island only.')
   expect(office.tasks[0].steps[0].result).toBe(office.drafts[0].body)
   const draftPrompt: string = first.mock.calls[1][1]
-  const revision = revisionPrompt(office, members[1], task, office.drafts[0].body, { instruction: 'Shorter' })
+  const { prompt: revision } = revisionPrompt(office, members[1], task, office.drafts[0].body, { instruction: 'Shorter' })
   const work = vi.fn(async (_prompt: string) => '{"draft":"## Reply\\n**Taiwan main island only.**","check":"常見問題"}')
   const line = await customerDraft(office, members[1], [], ownerRequest, { work }, vi.fn())
   expect(line).toMatchObject({ draft: 'Reply\nTaiwan main island only.', check: '常見問題' })
