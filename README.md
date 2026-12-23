@@ -128,13 +128,15 @@
 桌面版點記帳幫手的辦公桌，再選「收款核對」。還沒聘請記帳幫手時，從助理的辦公桌或「設定」進入。
 
 1. 在「待收款」記下客人或訂單名稱、金額和備註，知道匯款帳號後五碼也可以填。金額限新台幣 1 到 9,999,999 元的整數。在 LINE「需要你看」點「記成待收款」，電腦會從訊息找出金額和後五碼，請核對後再儲存。辨識為付款的訊息會留給你處理，不會自動回覆或交給 AI 寫草稿。
-2. 匯入網銀匯出的 CSV（UTF-8 或 Big5，上限 5 MB、20,000 筆），欄位不明時請自行選擇。也可以貼上銀行寄來的電子郵件、LINE 入帳通知或複製的明細，老闆好不會登入信箱。請核對預覽、補上缺少的日期，再按「確認匯入」。先前匯入過的相同紀錄預設不勾選。
+2. 匯入網銀匯出的 CSV（UTF-8 或 Big5，上限 5 MB、20,000 筆），欄位不明時請自行選擇。也可以貼上銀行寄來的電子郵件、LINE 入帳通知或複製的明細。請核對預覽、補上缺少的日期，再按「確認匯入」。先前匯入過的相同紀錄預設不勾選。
 3. 對帳會比對金額，入帳日要在建立待收款的前一天到後 14 天之間，雙方都有後五碼時也要相同。只有一組相符會列為「可能已收款」，請選「確認收款」或「不是這筆」。多筆符合或同一筆待收款有多筆入帳可選時，由你決定。每筆入帳只能對上一筆待收款。
 4. 「對帳設定」可開啟自動確認，預設關閉。開啟後，只有新匯入的金額、後五碼都相同且一對一相符，才會自動標成「已收款」。你可以建立「已收到您的款項，謝謝！」草稿，從 LINE 建立的待收款會回到原訊息，傳送前仍要由你確認。
 
+**信箱自動核對。** 在「對帳設定」輸入 Gmail 地址、Google 應用程式密碼和銀行寄件者地址。老闆好開啟時，每 5 分鐘以唯讀方式檢查一次，只核對指定寄件者通過驗證的入帳通知。信件只在這台電腦處理，信箱設定加密存在 `mail.bin`，停用或清除收款資料時就會刪除。
+
 **網銀視窗預設關閉。** 多數銀行的條款不允許將網銀交給其他軟體操作。請先確認銀行規定，願意自行承擔風險再到「對帳設定」逐項勾選。首次開啟請貼上官方 HTTPS 登入網址，核對完整網域後再開啟。請自行輸入帳號、密碼和驗證碼，切換到交易明細，再按「讀取這一頁的交易」。每按一次只讀取該頁表格和清單文字，最多 200 KB。換頁後要再按一次，關閉視窗就結束連線。跨網域登入、彈出式表單、下載和部分網頁格式可能無法使用，請改用明細檔或貼上通知。
 
-老闆好不會代你登入、在背景讀取、點選銀行或付款網站的按鈕、填寫或送出表單，也不能轉帳、付款或變更設定。登入資訊只由你在銀行網頁輸入，網銀視窗使用暫時的瀏覽環境，老闆好的對帳程式不會取得或保存密碼、驗證碼或 Cookie。請勿把這些資料貼進通知、備註或交辦內容。
+老闆好不會代你登入網銀、在背景讀取銀行網頁、點選銀行或付款網站的按鈕、填寫或送出表單，也不能轉帳、付款或變更設定。登入資訊只由你在銀行網頁輸入，網銀視窗使用暫時的瀏覽環境，老闆好的對帳程式不會取得或保存網銀密碼、驗證碼或 Cookie。請勿把這些資料貼進通知、備註或交辦內容。
 
 收款資料只存在這台電腦，不會傳到伺服器，也不會交給 AI。對帳由本機程式完成，資料、同意時間和網銀網址加密存在使用者資料夾的 `finance.bin`，無法加密時不能使用。超過 180 天的入帳紀錄會刪除。「清除收款資料」會刪除這個檔案，原本的 LINE 訊息和已建立的回覆草稿會保留。
 
@@ -211,13 +213,15 @@ The connect screen and inbox are pictured in the Chinese section above.
 On the desktop, click the bookkeeping helper’s desk and choose **Payment reconciliation**. Use the assistant’s desk if you have no bookkeeper, or open it from Settings.
 
 1. Add a customer or order name, an amount in whole Taiwan dollars from 1 to 9,999,999, optional last five digits of the sender’s account and notes. On a LINE message awaiting review, **Record expected payment** finds the amount and digits locally. Check them before saving. Recognized payment messages are held for you, with no AI drafting or automatic reply.
-2. Import a bank CSV in UTF-8 or Big5 (up to 5 MB and 20,000 rows). Choose columns if needed. You can also paste bank emails, LINE alerts or copied rows. The app does not access your inbox. Review the deposits, fill in missing dates and confirm the import. Exact matches to earlier imports start unchecked.
+2. Import a bank CSV in UTF-8 or Big5 (up to 5 MB and 20,000 rows). Choose columns if needed. You can also paste bank emails, LINE alerts or copied rows. Review the deposits, fill in missing dates and confirm the import. Exact matches to earlier imports start unchecked.
 3. Amounts must agree. The deposit must fall between one day before and 14 days after the entry’s creation date, inclusive, in Taipei time. If both account endings are present, they must agree. Confirm or reject a single possible match. Choose manually when several orders or deposits compete. A deposit can pay for only one entry.
 4. Automatic confirmation is off by default. When enabled, only newly imported deposits with a unique match on both amount and all five digits are marked paid automatically. You can create a thank-you draft after payment. LINE orders use the original message. You decide whether to send it.
 
+**Automatic email matching.** Enter your Gmail address, Google app password and bank sender addresses in Reconciliation settings. While Laobanhao is open, it checks Gmail in read-only mode every 5 minutes and matches verified deposit notices only from the senders you list. Mail is processed only on this computer. Turning the feature off or clearing payment data deletes the encrypted settings in `mail.bin`.
+
 **The bank window is off by default.** Most banks prohibit delegating online banking to other software. Check your bank’s terms and accept all three statements in Reconciliation settings if you accept the risk. Enter the official HTTPS sign-in address, verify the full host name and sign in yourself. Navigate to your transactions and press **Read transactions on this page**. Each press reads only displayed table and list text, up to 200 KB. Press again after changing pages. Closing the window ends the temporary session. Cross-site sign-in, pop-up forms, downloads and some page layouts may not work. Use a CSV or paste notices instead.
 
-Laobanhao never signs in for you, reads in the background, clicks bank or payment site controls, fills or submits forms, transfers money, makes payments or changes bank settings. Enter credentials only on the bank’s page. The reconciliation code does not access or keep passwords, verification codes, OTPs or cookies. Keep these out of notes, pasted notices and AI tasks.
+Laobanhao never signs in to your bank, reads bank pages in the background, clicks bank or payment site controls, fills or submits forms, transfers money, makes payments or changes bank settings. Enter credentials only on the bank’s page. The reconciliation code does not access or keep bank passwords, verification codes, OTPs or cookies. Keep these out of notes, pasted notices and AI tasks.
 
 Matching runs locally. Payment data never goes to our servers, logs or AI. Records, the acknowledgment time and the remembered bank address are encrypted in `finance.bin` under the app’s user data folder. The feature requires encryption. Deposits older than 180 days are removed. **Clear payment data** deletes the file. Original LINE messages and reply drafts remain separate.
 

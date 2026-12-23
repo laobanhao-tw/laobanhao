@@ -58,8 +58,13 @@ export function reconcile(state: Ledger, incoming = new Set<string>()) {
   return choices
 }
 
-type Storage = Pick<SafeStorage, 'isEncryptionAvailable' | 'encryptString' | 'decryptString'> &
+export type Storage = Pick<SafeStorage, 'isEncryptionAvailable' | 'encryptString' | 'decryptString'> &
   Partial<Pick<SafeStorage, 'getSelectedStorageBackend'>>
+
+export function requireEncryption(storage: Storage) {
+  check(storage.isEncryptionAvailable() && storage.getSelectedStorageBackend?.() !== 'basic_text')
+}
+export const depositCutoff = () => taipeiDate(Date.now() - 180 * day)
 
 export function financeStore(root: string, storage: Storage, test = false) {
   const file = join(root, 'finance.bin')
@@ -69,9 +74,9 @@ export function financeStore(root: string, storage: Storage, test = false) {
       rmSync(file, { force: true })
       return { ...empty(), choices: [] }
     }
-    check(storage.isEncryptionAvailable() && storage.getSelectedStorageBackend?.() !== 'basic_text')
+    requireEncryption(storage)
     const data: Ledger = existsSync(file) ? JSON.parse(storage.decryptString(readFileSync(file))) : empty()
-    const cutoff = taipeiDate(Date.now() - 180 * day)
+    const cutoff = depositCutoff()
     const kept = data.deposits.filter(d => d.date >= cutoff)
     const pruned = kept.length !== data.deposits.length
     if (pruned) {
@@ -103,12 +108,21 @@ export function financeStore(root: string, storage: Storage, test = false) {
         break
       case 'import': {
         check(Array.isArray(a.rows) && a.rows.length && a.rows.length <= 20000)
-        const deposits = a.rows.map(({ date, amount, last, memo }) => {
+        const seen = new Set(data.deposits.map(d => d.source))
+        const deposits: Ledger['deposits'] = []
+        for (const row of a.rows) {
+          const { date, amount, last, source } = row
           check(validDate(date) && date >= cutoff && Number.isSafeInteger(amount) && amount > 0 && validLast(last))
+          const memo = clean(row.memo, 1000)
+          if ('source' in row) {
+            check(typeof source === 'string' && /^mail:[0-9a-f]{32}:\d{1,3}$/.test(source))
+            if (seen.has(source)) continue
+            seen.add(source)
+          }
           const id = randomUUID()
           incoming.add(id)
-          return { id, date, amount, last, memo: clean(memo, 1000), rejected: [] }
-        })
+          deposits.push({ id, date, amount, last, memo, ...(source && { source }), rejected: [] })
+        }
         data.deposits = [...deposits, ...data.deposits]
         break
       }
@@ -142,7 +156,8 @@ export function financeStore(root: string, storage: Storage, test = false) {
       default: throw Error('Invalid action')
     }
     const choices = reconcile(data, incoming)
-    if (pruned || !['read', 'open', 'receipt'].includes(a.type)) write(file, storage.encryptString(JSON.stringify(data)))
+    if (pruned || incoming.size || !['read', 'open', 'receipt', 'import'].includes(a.type))
+      write(file, storage.encryptString(JSON.stringify(data)))
     return { ...data, choices }
   }
   return run

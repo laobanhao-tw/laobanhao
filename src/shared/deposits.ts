@@ -1,4 +1,4 @@
-export type DepositRow = { date: string; amount: number; last: string; memo: string }
+export type DepositRow = { date: string; amount: number; last: string; memo: string; source?: string }
 export type Columns = { date: number; amount: number; last: number; memo: number }
 
 const BYTE_LIMIT = 5 * 1024 * 1024

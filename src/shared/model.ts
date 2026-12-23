@@ -1,4 +1,4 @@
-import type { FinanceAction, FinanceView } from './finance'
+import type { FinanceAction, FinanceView, MailIssue } from './finance'
 import type { DepositRow } from './deposits'
 import type { Account, CloudView } from './cloud'
 
@@ -21,6 +21,7 @@ export function remainingSeats(members: Member[], seats?: number) {
 }
 export const furnishings = ['plant', 'sofa', 'bookshelf', 'dispenser', 'whiteboard', 'rug'] as const
 export const helpPages = {
+  appPasswords: 'https://myaccount.google.com/apppasswords',
   lineManager: 'https://manager.line.biz/',
   lineDevelopers: 'https://developers.line.biz/console/',
   updates: 'https://github.com/laobanhao-tw/laobanhao/releases/latest',
@@ -128,7 +129,7 @@ export type LineAction =
 export type OfficeView = Office & { line?: LineView; pricing?: string; cloud?: CloudView; currentVersion?: string; update?: UpdateState }
 export type API = {
   bankHost?(url: string): Promise<string>
-  finance?(action: FinanceAction): Promise<FinanceView>
+  finance?(action: FinanceAction): Promise<FinanceView | MailIssue>
   onBankPreview?(receive: (rows: DepositRow[]) => void): () => void
   line(action: LineAction): Promise<LineIssue | undefined>
   account(): Promise<Account | Failure['kind']>

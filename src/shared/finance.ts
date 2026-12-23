@@ -10,8 +10,12 @@ export type Deposit = DepositRow & { id: string; rejected: string[] }
 export type Ledger = {
   entries: Entry[]; deposits: Deposit[]; automatic: boolean; acknowledged?: number; address?: string
 }
-export type FinanceView = Ledger & { choices: { deposit: Deposit; ids: string[] }[] }
+export type MailIssue = 'mailAuth' | 'mailNetwork'
+export type MailView = { user: string; senders: string[]; checked?: number; skipped: number; error?: MailIssue }
+export type FinanceView = Ledger & { mail?: MailView; choices: { deposit: Deposit; ids: string[] }[] }
 export type FinanceAction =
+  | { type: 'mail'; user: string; pass: string; senders: string[]; checks: boolean[] }
+  | { type: 'mailOff' | 'mailCheck' }
   | { type: 'read' | 'clear' | 'disable' | 'open' }
   | { type: 'save'; id?: string; payment: Payment }
   | { type: 'cancel' | 'receipt'; id: string }
