@@ -5,7 +5,7 @@ import { role } from '../shared/roles'
 
 export function cleanText(text: string) {
   return text.replace(/\r\n?/g, '\n')
-    .replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u206f]/g, '').trim()
+    .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u206f]/g, '').trim()
 }
 
 export function validateBusiness(value: unknown): Business | undefined {

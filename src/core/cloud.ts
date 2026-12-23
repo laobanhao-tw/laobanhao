@@ -1,4 +1,4 @@
-import { imageCount, validJpeg } from '../shared/screenshots'
+import { validReading, type Reading } from '../shared/screenshots'
 import type { Language } from '../shared/model'
 import type { Account } from '../shared/cloud'
 import { bilingual } from '../shared/roles'
@@ -14,16 +14,17 @@ type Tokens = {
 }
 const tokenPattern = /^hbt_[A-Za-z0-9_-]{43}$/
 
-function account({ freeLeftToday, freeDailyLimit, points, packs, seats }: Account): Account {
+function account({ reading, freeLeftToday, freeDailyLimit, points, packs, seats }: Account): Account {
   if (![freeLeftToday, freeDailyLimit, points].every(n => Number.isSafeInteger(n) && n >= 0) ||
       !Array.isArray(packs)) throw new EngineError('engineProvider')
-  return { ...(Number.isSafeInteger(seats) && { seats }), freeLeftToday, freeDailyLimit, points, packs: packs.map(({ id, version, name }) => {
+  return { reading: reading === true, ...(Number.isSafeInteger(seats) && { seats }), freeLeftToday, freeDailyLimit, points, packs: packs.map(({ id, version, name }) => {
     if (typeof id !== 'string' || !Number.isSafeInteger(version) || !bilingual(name)) throw new EngineError('engineProvider')
     return { id, version, name: { 'zh-TW': name['zh-TW'], en: name.en } }
   }) }
 }
 
 export function connect(base: string, storage: Tokens, request = fetch) {
+  let latest: Account | undefined
   let seats: number | undefined
   let relayOffset = 0
   let creating: Promise<{ token: string; initial: Account }> | undefined
@@ -52,9 +53,14 @@ export function connect(base: string, storage: Tokens, request = fetch) {
       if (res.status === 401 && data.error === 'bad_token' && token) {
         if (storage.has() && readToken() === token) {
           storage.clear()
+          latest = undefined
           seats = undefined
         }
         if (retry) return call(path, body, (await identity()).token, false, remove)
+      }
+      if (res.status === 402 && data.error === 'paid_only') {
+        latest = undefined
+        throw new EngineError('paidOnly')
       }
       if (data.error === 'no_allowance')
         throw new EngineError(data.reason === 'global' ? 'allowanceGlobal' : 'allowanceAccount')
@@ -80,6 +86,7 @@ export function connect(base: string, storage: Tokens, request = fetch) {
     if (typeof data.token !== 'string' || !tokenPattern.test(data.token)) throw new EngineError('engineProvider')
     const initial = account(data)
     storage.save(data.token)
+    latest = initial
     seats = initial.seats
     return { token: data.token, initial }
   }
@@ -89,25 +96,29 @@ export function connect(base: string, storage: Tokens, request = fetch) {
     // A job and Settings can open together on first use.
     return creating ??= create().finally(() => { creating = undefined })
   }
-  async function work(body: { prompt: string; usePoints?: boolean; images?: string[] }) {
+  async function work(body: Reading & { prompt: string; usePoints?: boolean }) {
     if (body.prompt.length > 24000) throw new EngineError('tooLong')
     const data = await call('work', body, (await identity()).token)
     if (typeof data?.text !== 'string' || !data.text.trim()) throw new EngineError('engineEmpty')
+    if (typeof data.reading === 'boolean') latest = account(data)
     if (Number.isSafeInteger(data.seats)) seats = data.seats
     return data.text.trim()
   }
   return {
+    get latest() { return latest },
     get seats() { return seats },
     get relayOffset() { return relayOffset },
     hasAccount: () => storage.has(),
     async account() {
       const { token, initial } = await identity()
       const result = initial ?? account(await call('account', undefined, token))
+      latest = result
       seats = result.seats
       return result
     },
     async redeem(code: string) {
       const result = account(await call('redeem', { code }, (await identity()).token))
+      latest = result
       seats = result.seats
       return result
     },
@@ -115,13 +126,13 @@ export function connect(base: string, storage: Tokens, request = fetch) {
       return call('line/' + path, body, (await identity()).token, false, remove)
     },
     work: (prompt: string, usePoints = false) => work({ prompt, usePoints }),
-    async see(images: string[], language: Language = 'zh-TW') {
-      if (!Array.isArray(images) || !images.length || images.length > imageCount || !Array.from(images).every(validJpeg))
-        throw new EngineError('engineProvider')
+    async see(input: Reading, language: Language = 'zh-TW') {
+      if (!validReading(input)) throw new EngineError('engineProvider')
       const prompt = language === 'zh-TW'
-        ? '把圖片裡看得到的文字完整抄寫成繁體中文純文字。表格逐列寫出，價格和數字照原樣。看不清楚的地方寫『看不清楚』，不要猜，也不要加任何說明。'
-        : 'Transcribe all visible text in plain text, keeping its original language. Write tables row by row and keep prices and numbers exactly as shown. Write “Unreadable” for anything unclear. Do not guess or add explanations.'
-      return work({ prompt, images })
+        ? '把圖片或文件裡的文字完整抄寫成繁體中文純文字。表格逐列寫出，價格和數字照原樣。看不清楚的地方寫『看不清楚』，不要猜，也不要加任何說明。'
+        : 'Transcribe all text in the images or documents as plain text, keeping its original language. Write tables row by row and keep prices and numbers exactly as shown. Write “Unreadable” for anything unclear. Do not guess or add explanations.'
+      const { images, files } = input
+      return work({ prompt, ...(images?.length && { images }), ...(files?.length && { files }) })
     },
     async pack(id: string): Promise<unknown> {
       return call('packs/' + encodeURIComponent(id), undefined, (await identity()).token)

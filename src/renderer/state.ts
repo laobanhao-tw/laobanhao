@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { Language, OfficeView } from '../shared/model'
 import { translate, type Key } from '../shared/i18n'
 
-type State = { data?: OfficeView; lang: Language; error?: Key }
+type State = { data?: OfficeView; lang: Language; error?: Key; readingDialog?: 'locked' | 'points' }
 export const useOffice = create<State>(() => ({ lang: 'zh-TW' }))
 export function update(data: OfficeView) {
   useOffice.setState({ data, lang: data.profile?.language ?? useOffice.getState().lang })

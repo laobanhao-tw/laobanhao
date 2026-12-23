@@ -11,7 +11,7 @@ import templates from '../../resources/templates.json'
 
 const base = 'https://cloud.example'
 const token = 'hbt_' + 'a'.repeat(43)
-const account = { freeLeftToday: 4, freeDailyLimit: 5, points: 6, packs: [] }
+const account = { reading: true, freeLeftToday: 4, freeDailyLimit: 5, points: 6, packs: [] }
 const storage = {
   isEncryptionAvailable: () => true,
   encryptString: vi.fn((value: string) => Buffer.from(value.split('').reverse().join(''))),

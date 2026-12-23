@@ -15,10 +15,11 @@ export type Pack = {
   templates: Template[]
 }
 export type Account = {
+  reading: boolean
   seats?: number
   freeLeftToday: number
   freeDailyLimit: number
   points: number
   packs: Pick<Pack, 'id' | 'version' | 'name'>[]
 }
-export type CloudView = { seats?: number; packs: Pack[]; packError: boolean }
+export type CloudView = { account?: Account; seats?: number; packs: Pack[]; packError: boolean }

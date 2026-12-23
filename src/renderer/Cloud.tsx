@@ -1,7 +1,6 @@
 import { web } from './Phone'
 import { useEffect, useState } from 'react'
 import templates from '../../resources/templates.json'
-import type { Account } from '../shared/cloud'
 import type { Failure } from '../shared/model'
 import type { Key } from '../shared/i18n'
 import { act, t, useOffice } from './state'
@@ -22,10 +21,10 @@ export function Problem({ failure }: { failure?: Failure }) {
   </>
 }
 
-export function Points({ value, change }: { value: boolean; change: (value: boolean) => void }) {
+export function Points({ value, change, standalone }: { standalone?: boolean; value: boolean; change: (value: boolean) => void }) {
   const lang = useOffice(s => s.lang)
   const failed = useOffice(s => s.data?.cloud?.packError)
-  const [account, set] = useState<Account>()
+  const account = useOffice(s => s.data?.cloud?.account)
   const [code, edit] = useState('')
   const [loading, wait] = useState(true)
   const [message, show] = useState<Key>()
@@ -35,12 +34,9 @@ export function Points({ value, change }: { value: boolean; change: (value: bool
     try {
       const result = await (redeem ? window.office.redeem(code) : window.office.account())
       if (typeof result === 'string') show(result === 'engineProvider' ? 'accountError' : result)
-      else {
-        set(result)
-        if (redeem) {
-          edit('')
-          show('redeemed')
-        }
+      else if (redeem) {
+        edit('')
+        show('redeemed')
       }
     } catch {
       show('accountError')
@@ -51,7 +47,7 @@ export function Points({ value, change }: { value: boolean; change: (value: bool
   useEffect(() => { void load() }, [])
   return (
     <section className="points">
-      <h3>{t('pointsPacks')}</h3>
+      {!standalone && <h3>{t('pointsPacks')}</h3>}
       {account && <>
         <dl>
           <dt>{t('freeLeft')}</dt><dd>{account.freeLeftToday} / {account.freeDailyLimit}</dd>

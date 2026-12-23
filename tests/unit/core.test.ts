@@ -1,4 +1,4 @@
-import { busyJob, cloudFake, code, freeDraft, freeJob, pack, packDraft, preorder } from '../cloudFake'
+import { busyJob, cloudFake, code, freeDraft, freeJob, pack, packDraft, preorder, screenshotDraft } from '../cloudFake'
 import { expect, it, vi } from 'vitest'
 import { createOffice, type Host } from '../../src/core/office'
 import { packCache } from '../../src/core/packs'
@@ -49,7 +49,7 @@ it('runs a fake job to a persisted draft using the host clock and clipboard', as
 })
 
 it('redeems through the fake cloud and refreshes the available seats', async () => {
-  const account = { points: 8, freeLeftToday: 3, freeDailyLimit: 3, seats: 5, packs: [] }
+  const account = { reading: true, points: 8, freeLeftToday: 3, freeDailyLimit: 3, seats: 5, packs: [] }
   let seats = 3
   const redeem = vi.fn(async (_code: string) => { seats = account.seats; return account })
   const api = fake({
@@ -154,4 +154,49 @@ it('migrates older desktop furniture and shirts and marks interrupted work witho
   expect(restored.furniture).toHaveLength(4)
   expect(restored.tasks[0]).toMatchObject({ status: 'problem', steps: [{ status: 'problem' }] })
   expect(JSON.parse(save.mock.lastCall![0]).tasks).toEqual(restored.tasks)
+})
+
+it('gates reading on the phone and desktop host and refreshes points, allowance and stale access', async () => {
+  const mock = cloudFake(() => origin)
+  const storage = memory()
+  const api = browserOffice(storage, origin, mock.request)
+  await api.setup(profile, team)
+  const files = ['data:application/pdf;base64,JVBERi0xLjQ=']
+  const images = ['data:image/jpeg;base64,/9j/']
+  const denied = { error: 'paidOnly' }
+  expect((await api.read()).canSee).toBe(false)
+  expect(await api.see({ files })).toEqual(denied)
+  expect(mock.accountsCreated).toBe(0)
+  expect(await api.account()).toMatchObject({ reading: false })
+  expect(await api.see({ images })).toEqual(denied)
+  expect(mock.charges).toEqual([])
+
+  mock.points = 2
+  await api.account()
+  expect((await api.read()).canSee).toBe(true)
+  const changed = vi.fn()
+  api.onChange(changed)
+  expect(await api.see({ images, files })).toEqual({ text: screenshotDraft })
+  expect(changed.mock.lastCall?.[0].cloud.account).toMatchObject({ points: 1, freeLeftToday: 3 })
+  expect(mock.charges).toEqual(['point'])
+  mock.points = 0
+  expect((await api.read()).canSee).toBe(true)
+  expect(await api.see({ files })).toEqual(denied)
+  expect((await api.read()).canSee).toBe(false)
+  expect(changed.mock.lastCall?.[0].cloud.account.points).toBe(0)
+  expect(await api.redeem(code)).toMatchObject({ reading: true })
+  mock.points = 0
+  mock.freeLeftToday = 1
+  expect(await api.account()).toMatchObject({ reading: true })
+  expect(await api.see({ files })).toEqual({ text: screenshotDraft })
+  expect(mock.charges).toEqual(['point', 'free'])
+  expect((await api.read()).canSee).toBe(false)
+  expect(await api.see({ images })).toEqual(denied)
+  mock.points = 1
+  await api.account()
+  expect(await api.see({ images })).toEqual({ text: screenshotDraft })
+  expect((await api.read()).canSee).toBe(false)
+  expect(mock.charges).toEqual(['point', 'free', 'point'])
+  expect(storage.getItem(officeKey)).not.toContain('base64')
+  expect(mock.errors).toEqual([])
 })
