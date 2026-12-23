@@ -231,7 +231,7 @@ test('default office fits short phones without scrolling', async ({ page }) => {
     // The worst ordinary case: a status line under the composer heading.
     await page.evaluate(() => {
       const line = Object.assign(document.createElement('p'), { className: 'summary', textContent: '今天的免費次數已用完' })
-      document.querySelector('.composer [role=log]')!.replaceChildren(line)
+      document.querySelector('.composer .conversation-bar')!.after(line)
     })
     await layout(page)
     expect(await page.evaluate(() => {
@@ -367,22 +367,28 @@ for (const [width, height] of [[390, 844], [390, 664], [360, 640]]) {
       await expect.poll(() => mock.workPrompts.length).toBe(1)
       await box.fill('也準備一段取貨說明')
       await button(page, '交給助理').tap()
+      await page.getByRole('button', { name: '看完整對話' }).tap()
       await expect(log.getByText('排隊中', { exact: true })).toBeInViewport()
+      expect(await page.locator('.thread').boundingBox()).toEqual({ x: 0, y: 0, width, height })
       await layout(page)
       await expect.poll(() => page.locator('.conversation').evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
-      await expect(box).toBeInViewport()
       await log.getByRole('button', { name: '取消排隊', exact: true }).tap()
       await expect(log.getByText('排隊中', { exact: true })).toHaveCount(0)
+      await page.getByRole('button', { name: '回到辦公室' }).tap()
+      await expect(log).toHaveCount(0)
     } finally {
       release()
     }
     await expect.poll(async () => (await read(page)).tasks[0]?.status).toBe('done')
-    // ponytail: short phones scroll to the box once there is a thread; a full-height phone must not have to.
-    if (height > 760) {
-      await expect(log.locator('.turn .summary')).toBeVisible()
-      await expect(box).toBeInViewport({ ratio: 1 })
-      await expect(page.locator('.composer button.primary')).toBeInViewport({ ratio: 1 })
-    }
+    // With a thread the box stays on screen at every size, and the assistant's name is never cut.
+    await expect(page.locator('.latest-reply')).toContainText(freeSummary)
+    await expect(box).toBeInViewport({ ratio: 1 })
+    await expect(page.locator('.composer button.primary')).toBeInViewport({ ratio: 1 })
+    expect(await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.composer strong, .composer small')]
+      .filter(el => el.textContent!.startsWith('小樂'))
+      .map(el => el.getBoundingClientRect().right <= el.parentElement!.getBoundingClientRect().right + 1 &&
+        el.scrollWidth <= el.clientWidth + (el.clientWidth ? 1 : el.scrollWidth)))).toEqual([true])
+    await layout(page)
     await page.getByRole('button', { name: /售後客服.*小米/ }).tap()
     const teammate = page.getByRole('dialog', { name: '編輯夥伴' })
     await expect(teammate.getByRole('textbox', { name: '直接交代給小米' })).toBeInViewport()
@@ -391,6 +397,7 @@ for (const [width, height] of [[390, 844], [390, 664], [360, 640]]) {
     await teammate.getByRole('textbox', { name: '直接交代給小米' }).fill('請補一段退貨說明')
     await teammate.getByRole('button', { name: '交給夥伴', exact: true }).tap()
     await expect.poll(async () => (await read(page)).tasks[0]?.status).toBe('done')
+    await page.getByRole('button', { name: '看完整對話' }).tap()
     await expect(log.locator('.turn', { hasText: '請補一段退貨說明' })).toContainText('直接交代給小米')
   })
 }

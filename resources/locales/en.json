@@ -33,6 +33,8 @@
   "customTitle": "Position title",
   "customWork": "Responsibilities",
   "invalidPosition": "Enter a title and responsibilities. Use up to 20 characters for the title and 300 for responsibilities.",
+  "openThread": "Full conversation",
+  "backToOffice": "Back to office",
   "firstDay": "First day",
   "firstDayBusiness": "1 Add shop details",
   "firstDaySubmit": "2 Give a first task",

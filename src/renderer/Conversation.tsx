@@ -1,4 +1,4 @@
-import { Fragment, useLayoutEffect, useRef } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, type ReactNode, type Ref } from 'react'
 import templates from '../../resources/templates.json'
 import { firstDay, memberName, questionCount } from '../shared/officeFlow'
 import type { OfficeView } from '../shared/model'
@@ -57,7 +57,58 @@ export function FirstDay({ data, business, fill, review }: {
   </section>
 }
 
-export function Conversation({ data, openDraft }: { data: OfficeView; openDraft: (id: string) => void }) {
+// Collapsed: only the newest exchange, so the floor keeps its desks.
+export function Latest({ data, openRef, open }: { data: OfficeView; openRef: Ref<HTMLButtonElement>; open: () => void }) {
+  const task = data.tasks[0]
+  const assistant = data.members.find(member => member.isAssistant)!
+  const failure = task.failure ?? task.steps.find(step => step.failure)?.failure
+  const reply = task.interrupted ? t('interrupted')
+    : task.status === 'queued' ? t('queued')
+    : task.status === 'working' ? t('progress')
+    : task.status === 'problem' ? (failure ? t(failure.kind, { engine: t(failure.engine) }) : t('taskError'))
+    : task.summary
+  return <>
+    <div className="latest">
+      <p className="latest-owner"><strong>{data.profile!.ownerName}</strong> {task.text}</p>
+      <p className="latest-reply" role="status"><strong>{assistant.name}</strong> {reply}</p>
+    </div>
+    <div className="latest-actions">
+      {/* Shown from the first turn: drafts, cancel, retry and redo all live in the thread. */}
+      <button className="link small" ref={openRef} onClick={open}>{t('openThread')}</button>
+      <NewTopic data={data} />
+    </div>
+  </>
+}
+
+function NewTopic({ data }: { data: OfficeView }) {
+  return <button className="link small new-topic"
+    disabled={!data.tasks.some(task => (task.topic ?? 0) === (data.topic ?? 0))}
+    onClick={() => act(window.office.newTopic())}>{t('newTopic')}</button>
+}
+
+export function Thread({ data, openDraft, close, children }: {
+  data: OfficeView; openDraft: (id: string) => void; close: () => void; children: ReactNode
+}) {
+  const section = useRef<HTMLElement>(null)
+  useEffect(() => {
+    section.current!.querySelector<HTMLElement>('.conversation')!.focus()
+    const key = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !document.querySelector('dialog[open]')) close()
+    }
+    document.addEventListener('keydown', key)
+    return () => document.removeEventListener('keydown', key)
+  }, [])
+  return <section className="thread" ref={section} aria-label={t('conversation')}>
+    <div className="row thread-head">
+      <h3>{t('conversation')}</h3>
+      <small>{children}</small>
+      <button onClick={close}>{t('backToOffice')}</button>
+    </div>
+    <Conversation data={data} openDraft={openDraft} />
+  </section>
+}
+
+function Conversation({ data, openDraft }: { data: OfficeView; openDraft: (id: string) => void }) {
   const list = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
   const assistant = data.members.find(member => member.isAssistant)!

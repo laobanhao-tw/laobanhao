@@ -33,6 +33,8 @@
   "customTitle": "職位名稱",
   "customWork": "負責工作",
   "invalidPosition": "請填寫職位名稱和負責工作。職位名稱限 20 字，負責工作限 300 字。",
+  "openThread": "看完整對話",
+  "backToOffice": "回到辦公室",
   "firstDay": "第一天",
   "firstDayBusiness": "1 填店家資料",
   "firstDaySubmit": "2 交代第一件事",

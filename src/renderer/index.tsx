@@ -1,4 +1,4 @@
-import { Conversation, FirstDay, submitMessage } from './Conversation'
+import { FirstDay, Latest, submitMessage, Thread } from './Conversation'
 import { memberName, questionCount } from '../shared/officeFlow'
 import { BusinessDialog } from './Business'
 import { ReadingDialog } from './Screenshots'
@@ -424,8 +424,14 @@ function Desktop({ data }: { data: OfficeView }) {
   const [dismissed, dismiss] = useState<string>()
   const [drafts, showDrafts] = useState(false)
   const [target, focusDraft] = useState<{ id: string }>()
+  const [thread, showThread] = useState(false)
+  const threadButton = useRef<HTMLButtonElement>(null)
+  function closeThread() {
+    showThread(false)
+    setTimeout(() => threadButton.current?.focus())
+  }
   function openDraft(id: string) {
-    if (web) showDrafts(true)
+    if (web) { showThread(false); showDrafts(true) }
     focusDraft({ id })
   }
   const [text, write] = useState('')
@@ -443,6 +449,7 @@ function Desktop({ data }: { data: OfficeView }) {
   const screenshots = useTaskScreenshots(submitting)
   const assistant = data.members.find((m) => m.isAssistant)!
   const close = () => set(undefined)
+  const who = `${assistant.name} · ${t((assistant.engine ?? profile.defaultEngine) === 'demo' && cloud && !web ? 'play' : assistant.engine ?? profile.defaultEngine)}`
   return (
     <>
       <header className={drafts ? 'show-drafts' : undefined}>
@@ -463,23 +470,20 @@ function Desktop({ data }: { data: OfficeView }) {
         </nav>
       </header>
       <main className={drafts ? 'workspace show-drafts' : 'workspace'}>
-        <div className="left">
+        <div className={thread ? 'left thread-open' : 'left'}>
+          {thread && <Thread data={data} openDraft={openDraft} close={closeThread}>{who}</Thread>}
           <Floor members={data.members} furniture={data.furniture} drafts={data.drafts} task={task} edit={set} />
           <section className="composer">
             <div className="row conversation-bar">
               <Person {...assistant.look} />
-              <h3>{t('conversation')}</h3>
-              <small>
-                {assistant.name} · {t((assistant.engine ?? profile.defaultEngine) === 'demo' && cloud && !web ? 'play' : assistant.engine ?? profile.defaultEngine)}
-              </small>
-              {data.tasks.length > 0 && <button className="link small new-topic"
-                disabled={!data.tasks.some(task => (task.topic ?? 0) === (data.topic ?? 0))}
-                onClick={() => act(window.office.newTopic())}>{t('newTopic')}</button>}
+              {data.tasks.length ? <Latest data={data} openRef={threadButton} open={() => showThread(true)} /> : <>
+                <h3>{t('conversation')}</h3>
+                <small>{who}</small>
+              </>}
             </div>
             <FirstDay data={data} business={() => set('business')}
               fill={value => { write(value); box.current?.focus() }}
               review={() => { if (data.drafts[0]) openDraft(data.drafts[0].id) }} />
-            <Conversation data={data} openDraft={openDraft} />
             {cloud?.packError && <p role="alert">{t('packError')}</p>}
             <Jobs fill={value => { write(value); box.current?.focus() }} />
             <div className="row compose-input">
@@ -500,6 +504,7 @@ function Desktop({ data }: { data: OfficeView }) {
                   if (await submitMessage(text, screenshots.text || undefined)) {
                     write('')
                     screenshots.clear()
+                    showThread(false)
                   }
                   submit(false)
                 }}

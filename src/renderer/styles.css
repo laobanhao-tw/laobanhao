@@ -1260,26 +1260,29 @@ dialog:has(> .reading-plan) { width: min(480px, 92vw); height: fit-content; inse
 .memory-row button, .learned-list button, .draft-questions .actions button { white-space: nowrap }
 .desk-questions { position: absolute; left: 5%; top: 5%; z-index: 4 }
 
-/* ponytail: cap the history panel so the floor and the pinned composer share the short window. */
 .conversation {
-  max-height: clamp(92px, 20vh, 260px);
+  flex: 1;
+  min-height: 0;
   min-width: 0;
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   overflow-wrap: anywhere;
 }
-.conversation:empty { display: none }
-.composer .conversation-bar { flex-wrap: wrap }
-.composer .new-topic { margin-inline-start: auto }
+/* The thread takes the floor's place; collapsed, the newest exchange is as tall as the header it replaces. */
+.left.thread-open .floor, .left.thread-open .conversation-bar { display: none }
+.thread { display: flex; flex-direction: column; min-height: 0; min-width: 0; gap: 8px }
+.thread-head button { margin-inline-start: auto }
+.latest { flex: 1; min-width: 0 }
+.latest p { margin: 0; line-height: 1.35; overflow-wrap: anywhere }
+.latest-owner { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.latest-reply { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden }
+.latest-actions { display: flex; gap: 8px }
+.latest-actions button { white-space: nowrap }
+@media (width > 760px) { .composer .conversation-bar { min-height: 66px; flex-wrap: nowrap } }
 .turn + .turn { margin-top: 12px }
 .turn p { margin: 2px 0; white-space: pre-wrap }
-/* One entry stays short: the name sits beside its text, and the top edge fades so scrolled lines never end in a hard cut. */
 .owner-message { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px }
-.reply-message { display: flex; flex-wrap: wrap; align-items: center; column-gap: 16px }
-.reply-message > :not(.reply-team, .reply-links) { flex-basis: 100% }
-.reply-message .reply-team, .reply-message .reply-links { min-width: 0; margin: 0 }
-.conversation { padding-top: 20px; mask-image: linear-gradient(transparent, #000 20px) }
 .owner-message, .reply-message { padding: 6px 10px }
 .owner-message { background: #f5ecda; border-radius: 12px }
 .owner-message .row, .reply-message .row, .first-day .row { flex-wrap: wrap }
@@ -1296,22 +1299,15 @@ dialog:has(> .reading-plan) { width: min(480px, 92vw); height: fit-content; inse
 .first-day .first-jobs { flex-wrap: nowrap; padding: 2px 0 }
 .first-jobs button { display: block; flex: 1 1 0 }
 .first-day .first-jobs button { white-space: normal; line-height: 1.25; padding-block: 4px }
-/* ponytail: short windows give the floor its height back: nothing to head before the first job, no strip while seats move. */
+/* ponytail: before the first job there is nothing to head, and short windows need that row for the floor. */
 @media (height < 900px) and (width > 760px) {
   .composer:has(.first-jobs) .conversation-bar { display: none }
   .left:has(.move-help) .first-day { display: none }
 }
-@media (height < 900px) and (width > 760px) {
-  .left:has(.turn, .first-jobs) .room > .wall { height: 42px }
-  .left:has(.turn, .first-jobs) .board { --tile-min-height: 46px }
-  .left:has(.turn, .first-jobs) { padding-block: 6px 12px; gap: 8px }
-  .left:has(.turn, .first-jobs) .heading { margin-bottom: 4px }
-  .left:has(.turn, .first-jobs) .composer { padding-block: 4px }
-  .left:has(.turn, .first-jobs) .first-day { margin: 0 }
-}
-/* ponytail: desktop history takes only what the floor can spare; the smallest window shows about two lines and scrolls. */
-@media (width > 760px) {
-  .conversation { max-height: clamp(56px, calc(100dvh - 660px), 260px) }
+/* ponytail: on an 800px window a slimmer wall keeps all four desk rows without scrolling; desks still grow into any spare room. */
+@media (780px <= height < 900px) and (width > 760px) {
+  .left:has(.latest, .first-jobs) .room > .wall { max-height: 64px }
+  .left:has(.latest) .board { --tile-min-height: 64px }
 }
 .direct-task { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; margin-bottom: 12px }
 .direct-task label { flex: 1 1 220px; min-width: 0; margin: 0; overflow-wrap: anywhere }
