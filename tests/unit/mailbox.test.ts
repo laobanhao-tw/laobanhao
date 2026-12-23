@@ -9,6 +9,7 @@ import type { FinanceAction } from '../../src/shared/finance'
 
 const now = Date.parse('2026-12-22T16:01:00Z')
 const minute = 60_000
+// The leak checks look for the doubled password: a random id is hex and can hold 'abcd' by chance.
 const setup = { type: 'mail' as const, user: 'owner@example.com', pass: 'abcd abcd abcd abcd',
   senders: ['notice@bank.tw'], checks: [true, true, true] }
 const auth = 'mx.google.com; dkim=pass;\r\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=bank.tw'
@@ -55,8 +56,8 @@ function fixture(...messages: Uint8Array[]) {
   const read = (name: string) => storage.decryptString(readFileSync(file(name)))
   async function run(action: FinanceAction = { type: 'read' }) {
     const view = await box.run(action)
-    expect(JSON.stringify(view)).not.toMatch(/abcd|pass"|acknowledged.*mail.*uid"/)
-    if (existsSync(file('finance.bin'))) expect(read('finance.bin')).not.toMatch(/abcd|owner@example|notice@bank/)
+    expect(JSON.stringify(view)).not.toMatch(/abcd ?abcd|pass"|acknowledged.*mail.*uid"/)
+    if (existsSync(file('finance.bin'))) expect(read('finance.bin')).not.toMatch(/abcd ?abcd|owner@example|notice@bank/)
     if (typeof view === 'string') throw Error(view)
     return view
   }
@@ -71,7 +72,7 @@ it('imports only verified deposits, projects the view and encrypts settings sepa
   expect(view.deposits[0]).toMatchObject({ date: '2026-12-23', amount: 1280, last: '00123', memo: '信箱 測試訂單' })
   expect(source).toHaveBeenCalledWith({ user: setup.user, pass: 'abcdabcdabcdabcd' },
     new Date(now - 14 * 86400000), setup.senders, undefined, expect.any(AbortSignal))
-  expect(readFileSync(file(), 'utf8')).not.toContain('abcd')
+  expect(readFileSync(file(), 'utf8')).not.toMatch(/abcd ?abcd/)
   expect(JSON.parse(read('mail.bin'))).toMatchObject({ pass: 'abcdabcdabcdabcd', acknowledged: now, uid: 1 })
   expect((await run()).mail).toEqual(view.mail)
 })
