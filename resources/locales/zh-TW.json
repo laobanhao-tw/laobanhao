@@ -2,7 +2,7 @@
   "businessUseSuggestion": "採用這個建議",
   "screenshotLibrary": "照片圖庫",
   "screenshotCamera": "拍照",
-  "position": "職位",
+  "jobPosition": "職位",
   "currentPosition": "目前職位：{{role}}（{{department}}）",
   "businessFacts": "店家資料",
   "businessSetup": "讓夥伴認識你的生意",

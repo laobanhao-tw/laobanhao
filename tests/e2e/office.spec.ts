@@ -264,7 +264,7 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
     await expect(page!.getByLabel('Tell your assistant')).toBeVisible()
     await expect(button('設定')).toHaveCount(0)
     await snap('english')
-    await button('Dismiss').click()
+    await page!.locator('.card').getByRole('button', { name: 'Dismiss', exact: true }).click()
     await button('Dismissed').click()
     await expect(page!.locator('.card')).toHaveCount(1)
     await hired().click()

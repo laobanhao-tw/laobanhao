@@ -81,6 +81,7 @@ export function openLineSetup(lang: Language, options: Extract<LineAction, { typ
   let account = ''
   let action: (() => Promise<void>) | undefined
   let button = 0
+  let shown = ''
   let blocked: () => void
   function bar(status: Key, label: Key = 'lineSetupStart', run?: () => Promise<void>, notice = false) {
     if (win.isDestroyed()) return
@@ -97,6 +98,8 @@ export function openLineSetup(lang: Language, options: Extract<LineAction, { typ
       border-radius:14px;color:white;padding:12px 18px;font:600 16px system-ui}button{background:#586968}</style>
       <div role="status">${message}</div>
       ${run ? `<a role="button" target="_blank" href="about:blank#${++button}">${t(label)}</a>` : `<button disabled>${t(label)}</button>`}`
+    if (html === shown) return
+    shown = html
     void win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html)).catch(() => {})
   }
   function failed() {
@@ -125,6 +128,8 @@ export function openLineSetup(lang: Language, options: Extract<LineAction, { typ
     if (!account || !guard.allowed(url.href) || url.origin + url.pathname !== address(path)) throw Error()
   }
   async function execute(path: string, call: string) {
+    // loadURL resolves on did-finish-load, which Electron can emit while the main frame still reports loading.
+    for (const until = Date.now() + 10000; page.isLoadingMainFrame() && Date.now() < until;) await sleep(100)
     check(path)
     // Recheck inside the isolated world in case a redirect committed between checking and execution.
     const code = `location.origin + location.pathname === ${JSON.stringify(address(path))} ? ${call} : undefined`

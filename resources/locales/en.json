@@ -2,7 +2,7 @@
   "businessUseSuggestion": "Use suggestion",
   "screenshotLibrary": "Photo library",
   "screenshotCamera": "Take a photo",
-  "position": "Position",
+  "jobPosition": "Position",
   "currentPosition": "Current position: {{role}} ({{department}})",
   "businessFacts": "Business details",
   "businessSetup": "Help your teammates learn about your business",

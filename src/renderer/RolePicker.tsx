@@ -49,12 +49,12 @@ export function RolePicker({ selected, limit, change }: Props) {
           </button>
         ))}
       </div>
-      {limit === undefined && <h3>{t('position')}</h3>}
+      {limit === undefined && <h3>{t('jobPosition')}</h3>}
       {limit === undefined && current && currentGroup && group !== currentGroup && (
         <p className="hint">{t('currentPosition', { role: current.name[lang], department: currentGroup.name })}</p>
       )}
       {group && (
-        <div className="team" role="group" aria-label={t('position')}>
+        <div className="team" role="group" aria-label={t('jobPosition')}>
           {group.roles.map(r => (
             <label key={r.id}>
               <input type={limit === undefined ? 'radio' : 'checkbox'} name="role"

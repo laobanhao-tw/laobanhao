@@ -214,7 +214,10 @@
   .composer .screenshot-tools [role=status] { flex-basis: 100% }
   @media (max-height: 760px) {
     /* ponytail: keep the full floor reachable when the composer grows on short phones. */
-    .workspace .left:has(.screenshot-tools) { grid-template-rows: minmax(280px, 1fr) auto; overflow: auto }
+    .workspace .left:has(.screenshot-tools) { grid-template-rows: minmax(300px, 1fr) auto; overflow: auto }
+    /* The nudge moves below the task box so the box stays on the first screen. */
+    .composer:has(.business-nudge) { display: flex; flex-direction: column }
+    .composer .business-nudge { order: 1; margin: 8px 0 0 }
   }
   #root .composer button.primary { gap: 2px; padding-inline: 8px }
   .composer button.primary span { display: none }

@@ -140,7 +140,9 @@ test('phone office, drafts, cloud, touch seating and persistence', async ({ page
   await expect(button(page, '已複製')).toBeVisible()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(freeDraft)
   await tap('設定')
-  await expect(page.locator('.update-settings, .line-connect')).toHaveCount(0)
+  await expect(page.locator('.update-settings')).toHaveCount(0)
+  // Shop details is the only full-width settings action on phones: no finance or LINE connection.
+  await expect(page.locator('.line-connect')).toHaveText(['店家資料'])
   await expect(page.locator('.install')).toContainText('加入主畫面')
   await expect(page.locator('.desktop-only').first()).toContainText('LINE')
   await expect(page.locator('.points')).toContainText(/點數餘額\s*0/)
@@ -212,6 +214,8 @@ test('default office fits short phones without scrolling', async ({ page }) => {
       const plates = [...document.querySelectorAll('.tiles .plate')]
       return [plates.length, plates.filter(plate => plate.getBoundingClientRect().bottom > bottom).length]
     })).toEqual([4, 0])
+    // The task box stays on the first screen even with the shop-details nudge and screenshot controls.
+    await expect(page.locator('.composer textarea')).toBeInViewport({ ratio: 1 })
     await page.screenshot({ path: `test-results/phone-short-${width}.png` })
   }
 })

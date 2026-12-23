@@ -8,3 +8,10 @@ it('never gives two default teammates the same name, in any language', () => {
     expect(names.filter((name, i) => names.indexOf(name) !== i), file).toEqual([])
   }
 })
+
+it('has no duplicate keys, because JSON silently keeps only the last one', () => {
+  for (const file of readdirSync('resources/locales')) {
+    const keys = [...readFileSync('resources/locales/' + file, 'utf8').matchAll(/^\s*"([^"]+)"\s*:/gm)].map(m => m[1])
+    expect(keys.filter((key, i) => keys.indexOf(key) !== i), file).toEqual([])
+  }
+})

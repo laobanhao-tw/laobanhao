@@ -1186,7 +1186,7 @@ aside:has(.line-today) .tabs button { font-size: 15px; padding-inline: 2px }
 
 dialog.wide:has(> .finance, > .finance-table) { width: min(1020px, 94vw); max-height: 92dvh }
 .finance { overflow-wrap: anywhere; font-variant-numeric: tabular-nums }
-.finance input[type=file] { display: none }
+[hidden] { display: none !important }
 .finance > p, .finance dialog p { margin-bottom: 16px }
 .finance .tabs { margin-bottom: 20px }
 .finance .tabs button { flex: none; padding-inline: 24px }
@@ -1229,3 +1229,10 @@ dialog.wide:has(> .finance, > .finance-table) { width: min(1020px, 94vw); max-he
 .screenshot-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0 }
 .screenshot-list img { width: 48px; height: 36px; object-fit: contain; border-radius: 5px }
 .screenshot-text { white-space: pre-wrap; overflow-wrap: anywhere }
+@media (height < 900px) and (width > 760px) {
+  .composer .business-nudge { margin-bottom: 4px; padding-block: 4px }
+  .composer .business-nudge .actions { margin-block: 0 }
+  .left:has(.move-help) .business-nudge { display: none }
+  .composer .screenshot-tools { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; margin-top: 4px }
+  .composer .screenshot-tools p { margin: 0; font-size: 13px }
+}
