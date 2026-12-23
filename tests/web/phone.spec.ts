@@ -70,6 +70,17 @@ async function layout(page: Page) {
   })).toEqual([])
 }
 
+// The first-day guide is one line above the task box, and the box with its button shows without scrolling.
+async function guideAboveBox(page: Page, name = '第一天') {
+  const guide = page.getByRole('region', { name })
+  await expect(guide).toBeInViewport({ ratio: 1 })
+  await expect(page.locator('.composer textarea')).toBeInViewport({ ratio: 1 })
+  await expect(page.locator('.composer button.primary')).toBeInViewport({ ratio: 1 })
+  const line = (await guide.boundingBox())!
+  expect(line.height).toBeLessThanOrEqual(60)
+  expect(line.y + line.height).toBeLessThanOrEqual((await page.locator('.composer textarea').boundingBox())!.y)
+}
+
 async function setup(page: Page, phone = true) {
   const next = async () => {
     if (phone) await layout(page)
@@ -115,6 +126,7 @@ test('phone office, drafts, cloud, touch seating and persistence', async ({ page
     const bottom = document.querySelector('.board')!.getBoundingClientRect().bottom
     return [...document.querySelectorAll('.tiles .desk')].filter(desk => desk.getBoundingClientRect().bottom > bottom).length
   })).toBe(0)
+  await guideAboveBox(page)
   await snap(page, 'office')
   await box.fill('第一行\n第二行\n第三行\n第四行')
   await expect.poll(() => box.evaluate(e => e.clientHeight)).toBeGreaterThan(85)
@@ -228,9 +240,13 @@ test('default office fits short phones without scrolling', async ({ page }) => {
       return [plates.length, plates.filter(plate => plate.getBoundingClientRect().bottom > bottom).length]
     })).toEqual([4, 0])
     // The task box stays on the first screen with the first-day strip and screenshot controls.
-    await expect(page.locator('.composer textarea')).toBeInViewport({ ratio: 1 })
+    await guideAboveBox(page)
     await page.screenshot({ path: `test-results/phone-short-${width}.png` })
   }
+  // English labels are longer and must still leave the box on screen.
+  await page.evaluate(() => window.office.settings('en', 'demo'))
+  await expect(page.getByRole('region', { name: 'First day' })).toBeVisible()
+  await guideAboveBox(page, 'First day')
 })
 
 test('offline shell, waiting update, and explicit recovery from damaged storage', async ({ page, context }) => {
@@ -328,18 +344,19 @@ test('owner questions and revision controls fit both short phone sizes', async (
   await expect(drafts.locator('.question-count')).toHaveCount(0)
 })
 
-for (const [width, height] of [[390, 664], [360, 640]]) {
+for (const [width, height] of [[390, 844], [390, 664], [360, 640]]) {
   test(`phone conversation, queue and teammate card fit ${width} × ${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height })
-    await page.evaluate(async () => {
+    await page.evaluate(async dismiss => {
       await window.office.setup({
         ownerName: '明美', businessName: '春日雜貨店', businessKind: 'retail', language: 'zh-TW', defaultEngine: 'builtin',
       }, [
         { name: '小樂', roleId: 'assistant', look: { shirt: '#009e93', seed: 1 } },
         { name: '小米', roleId: 'aftersales', look: { shirt: '#2864ea', seed: 2 } },
       ])
-      await window.office.dismissFirstDay()
-    })
+      // The tall run keeps the first-day guide: its third step and a thread share the screen.
+      if (dismiss) await window.office.dismissFirstDay()
+    }, height < 760)
     mock.freeLeftToday = 12
     const release = mock.holdNextWork()
     const log = page.getByRole('log', { name: '對話' })
@@ -360,6 +377,12 @@ for (const [width, height] of [[390, 664], [360, 640]]) {
       release()
     }
     await expect.poll(async () => (await read(page)).tasks[0]?.status).toBe('done')
+    // ponytail: short phones scroll to the box once there is a thread; a full-height phone must not have to.
+    if (height > 760) {
+      await expect(log.locator('.turn .summary')).toBeVisible()
+      await expect(box).toBeInViewport({ ratio: 1 })
+      await expect(page.locator('.composer button.primary')).toBeInViewport({ ratio: 1 })
+    }
     await page.getByRole('button', { name: /售後客服.*小米/ }).tap()
     const teammate = page.getByRole('dialog', { name: '編輯夥伴' })
     await expect(teammate.getByRole('textbox', { name: '直接交代給小米' })).toBeInViewport()

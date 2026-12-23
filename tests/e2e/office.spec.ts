@@ -472,6 +472,12 @@ test('completes the first day, hires a custom position and frees the seat when t
     const read = () => page.evaluate(() => window.office.read())
 
     await expect(day).toBeVisible()
+    // English suggestions wrap to more lines and must not push the floor off a default window.
+    await page.evaluate(() => window.office.settings('en', 'demo'))
+    await expect(page.getByRole('region', { name: 'First day' })).toBeVisible()
+    expect(await page.locator('.board').evaluate(board => board.scrollHeight <= board.clientHeight)).toBe(true)
+    await page.evaluate(() => window.office.settings('zh-TW', 'demo'))
+    await expect(day).toBeVisible()
     if (screenshots) await page.screenshot({ path: 'docs/screenshots/first-day.png' })
     await day.getByRole('button', { name: /填店家資料/ }).click()
     const business = dialog('店家資料')

@@ -595,6 +595,22 @@ test('keeps a conversation, queues two turns in order, cancels another and sends
     expect(plans[2]['先前對話'].map((pair: { owner: string }) => pair.owner)).toEqual([first, second])
     await expect(log.locator('.owner-message p')).toHaveText([first, second, third])
     expect(await page.locator('.board').evaluate(board => board.scrollHeight <= board.clientHeight)).toBe(true)
+    // At the default window size the thread is readable: the newest turn whole, four or more clear lines, a soft top edge.
+    expect(await page.locator('.conversation').evaluate(list => {
+      const box = list.getBoundingClientRect()
+      const newest = [...list.querySelectorAll('.turn')].at(-1)!.getBoundingClientRect()
+      const lines = new Set<number>()
+      const text = document.createTreeWalker(list, NodeFilter.SHOW_TEXT)
+      for (let node = text.nextNode(); node; node = text.nextNode()) {
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        for (const rect of range.getClientRects())
+          if (rect.top >= box.top + 20 && rect.bottom <= box.bottom) lines.add(Math.round((rect.top + rect.bottom) / 20))
+      }
+      return { newest: newest.top >= box.top && newest.bottom <= box.bottom + 1,
+        lines: lines.size >= 4, softTop: getComputedStyle(list).maskImage !== 'none',
+        desks: [...document.querySelectorAll('.tiles .desk')].every(desk => desk.getBoundingClientRect().height >= 46) }
+    })).toEqual({ newest: true, lines: true, softTop: true, desks: true })
     if (screenshots) await page.screenshot({ path: 'docs/screenshots/conversation.png' })
 
     await page.getByRole('button', { name: '開始新話題' }).click()

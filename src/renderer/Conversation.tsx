@@ -36,12 +36,20 @@ export function FirstDay({ data, business, fill, review }: {
     ...examples,
   ].slice(0, 3)
   const done = (value: boolean) => value && <span title={t('stepComplete')} aria-label={t('stepComplete')}>✓ </span>
+  // The phone shows only the current step, on one line.
+  const [label, action] = !day.basics ? [t('firstDayBusiness'), business]
+    : !day.submitted ? [t('firstDaySubmit'), () => fill(jobs[0].prompt)] : [t('firstDayReview'), review]
+  const dismiss = <button className="plain small" onClick={() => act(window.office.dismissFirstDay())}>{t('firstDayDismiss')}</button>
   return <section className="first-day" aria-label={t('firstDay')}>
+    <div className="row first-day-line">
+      <button className="link" onClick={action} disabled={action === review && !data.drafts.length}>{label}{t('firstDayOf')}</button>
+      {dismiss}
+    </div>
     <div className="row">
       <button className="link" onClick={business}>{done(day.basics)}{t('firstDayBusiness')}</button>
       <strong>{done(day.submitted)}{t('firstDaySubmit')}</strong>
       <button className="link" onClick={review} disabled={!data.drafts.length}>{done(day.reviewed)}{t('firstDayReview')}</button>
-      <button className="plain small" onClick={() => act(window.office.dismissFirstDay())}>{t('firstDayDismiss')}</button>
+      {dismiss}
     </div>
     {!day.submitted && <div className="row first-jobs">
       {jobs.map(job => <button key={job.id} className="small" title={job.title} onClick={() => fill(job.prompt)}>{job.title}</button>)}

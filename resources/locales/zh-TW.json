@@ -37,6 +37,7 @@
   "firstDayBusiness": "1 填店家資料",
   "firstDaySubmit": "2 交代第一件事",
   "firstDayReview": "3 看草稿，請夥伴修改",
+  "firstDayOf": "（共 3 步）",
   "firstDayDismiss": "不用了",
   "firstDayExample": "請幫我準備這項工作：{{work}}",
   "stepComplete": "已完成",

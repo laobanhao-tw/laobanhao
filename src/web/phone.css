@@ -214,16 +214,19 @@
   .composer .screenshot-tools [role=status] { flex-basis: 100% }
   /* ponytail: keep the full floor reachable when the composer grows on short phones. */
   .workspace .left:has(.screenshot-tools) { grid-template-rows: minmax(390px, 1fr) auto; overflow: auto }
-  /* The first-day strip moves below the task box so the box stays on the first screen. */
-  .composer:has(.first-day) { display: flex; flex-direction: column }
-  .composer .first-day { order: 1; margin: 8px 0 0 }
-  .composer .conversation { max-height: 110px }
+  /* The first-day guide is one line: the current step and the way out. */
+  .first-day > .row:not(.first-day-line) { display: none }
+  .composer .first-day .first-day-line { display: flex; flex-wrap: nowrap; justify-content: space-between }
+  #root .first-day-line button { white-space: normal; font-size: 14px; padding-inline: 4px }
+  #root .first-day-line .plain { flex: none }
+  .composer .conversation { max-height: 72px }
   .composer .conversation .summary { max-height: none }
-  .first-day .row { gap: 2px 6px }
   .first-day button { padding: 3px 6px }
   @media (max-height: 760px) {
     .workspace .left:has(.screenshot-tools) { grid-template-rows: minmax(300px, 1fr) auto }
-    .composer .conversation { max-height: 72px }
+    .composer:has(.first-jobs) .conversation-bar { display: none }
+    .composer .first-day { margin-block: 0; padding-block: 0 }
+    #root .workspace .left { gap: 6px; padding-block: 8px }
   }
   #root .composer button.primary { gap: 2px; padding-inline: 8px }
   .composer button.primary span { display: none }
