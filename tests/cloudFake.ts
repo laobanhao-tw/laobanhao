@@ -28,6 +28,7 @@ export const freeDraft = '週末開店前，請核對收銀備用金和進貨單
 export const packDraft = '想預訂週末的手工果醬嗎？請告訴我們口味、數量和取貨時間，我們確認庫存後會再回覆。'
 export const freeSummary = '開店準備清單已整理好，請先核對門市庫存。'
 export const packSummary = '果醬預訂回覆已寫好，請確認取貨時間再使用。'
+export const screenshotDraft = '取貨時間：週六下午 2 點'
 export const busyJob = '幫我寫一段臨時休店公告。'
 
 export function cloudFake(origin: () => string) {
@@ -53,7 +54,7 @@ export function cloudFake(origin: () => string) {
         return send(201, { token, ...account() })
       }
       if (route === 'POST /oauth2/v3/token' || route.includes(' /api/line/') || route.includes(' /v2/bot/') ||
-          (route === 'POST /api/work' && raw.includes('<quoted-conversation>')))
+          (route === 'POST /api/work' && raw.includes('quotedCustomerText')))
         return line.handle(origin(), route, authorization, raw, send)
       if (authorization !== `Bearer ${token}`) return send(401, { error: 'bad_token' })
       if (route === 'GET /api/account') return send(200, account())
@@ -69,7 +70,7 @@ export function cloudFake(origin: () => string) {
         return send(200, account())
       }
       if (route === 'POST /api/work') {
-        const { prompt, usePoints } = JSON.parse(raw) as { prompt: string; usePoints?: boolean }
+        const { prompt, usePoints, images } = JSON.parse(raw) as { prompt: string; usePoints?: boolean; images?: string[] }
         if (freeLeftToday === 0 && points === 0)
           return send(402, { error: 'no_allowance', reason: 'account', resetAt: '2030-01-02T00:00:00+08:00' })
         const point = points > 0 && (usePoints === true || freeLeftToday === 0)
@@ -84,7 +85,11 @@ export function cloudFake(origin: () => string) {
         }
         let text: string
         const roster = prompt.split('\n').find(line => line.startsWith('[{"id":'))
-        if (roster) {
+        if (images?.length && images.every(image => image.startsWith('data:image/jpeg;base64,'))) {
+          text = screenshotDraft
+        } else if (prompt.startsWith('整理店家的原始資料。')) {
+          text = '營業或回覆時間：週六 11:00 到 19:00\n付款方式：銀行轉帳'
+        } else if (roster) {
           const teammate = (JSON.parse(roster) as { id: string; role: string }[]).at(-1)!
           const instruction = prompt.includes(preorder.prompt['zh-TW']) ? preorder.prompt['zh-TW'] : freeJob
           if (instruction !== freeJob && teammate.role !== shopRole.summary['zh-TW']) throw Error('Missing pack role in planner roster')

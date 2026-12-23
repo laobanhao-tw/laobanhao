@@ -7,6 +7,8 @@ import { findRole } from '../shared/roles'
 import { bookkeeper } from '../shared/finance'
 import { openFinance } from './Finance'
 import { Appearance, Modal } from './Controls'
+import { screenshotRange } from './screenshotInput'
+import { ScreenshotArea } from './Screenshots'
 import { RolePicker } from './RolePicker'
 import { freshSeed } from './look/Person'
 import { act, t, useOffice } from './state'
@@ -37,7 +39,7 @@ export function Editor({ member, profile, close }: { member?: Member; profile: P
   function changeRole(roleId: string) {
     if (roleId === data.roleId || nextRole) return
     if (data.instructions !== undefined) ask(roleId)
-    else set({ ...data, roleId })
+    else set({ ...data, roleId, screenshotInstructions: undefined })
   }
 
   return (
@@ -113,23 +115,28 @@ export function Editor({ member, profile, close }: { member?: Member; profile: P
                       ask(undefined)
                     }}>{t('keepInstructions')}</button>
                     <button onClick={() => {
-                      set({ ...data, roleId: nextRole, instructions: undefined })
+                      set({ ...data, roleId: nextRole, instructions: undefined, screenshotInstructions: undefined })
                       ask(undefined)
                     }}>{t('replaceInstructions')}</button>
                   </div>
                 </div>
               )}
               <label htmlFor={noteId}>{t('workInstructions')}</label>
-              <textarea id={noteId} value={instructions} maxLength={instructionsLimit} rows={7}
+              <ScreenshotArea key={data.roleId} id={noteId} value={instructions} maxLength={instructionsLimit} rows={7}
                 aria-describedby={noteId + '-help'}
-                onChange={e => set({ ...data, instructions: e.target.value === defaultText ? undefined : e.target.value })} />
+                change={(value, screenshot) => set(current => ({
+                  ...current,
+                  instructions: value === defaultText && !screenshot ? undefined : value,
+                  screenshotInstructions: value === defaultText && !screenshot ? undefined :
+                    screenshotRange(current.instructions ?? defaultText, value, current.screenshotInstructions, screenshot),
+                }))} />
               <p className="hint" id={noteId + '-help'}>{t('instructionsHelp')}</p>
               <div className="instructions-meta">
                 <span>{instructions.length.toLocaleString(lang)} / {instructionsLimit.toLocaleString(lang)}</span>
                 {data.instructions !== undefined && (
                   <>
                     <span className="custom-instructions">{t('customInstructions')}</span>
-                    <button className="small" onClick={() => set({ ...data, instructions: undefined })}>
+                    <button className="small" onClick={() => set({ ...data, instructions: undefined, screenshotInstructions: undefined })}>
                       {t('resetInstructions')}
                     </button>
                   </>

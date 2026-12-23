@@ -85,6 +85,8 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
     await page!.getByLabel('店名或公司名稱').fill('春日雜貨店')
     await page!.getByLabel('使用類型').selectOption('ecommerce')
     await next()
+    await page!.getByLabel('賣什麼、客人是誰').fill('台灣手作茶具')
+    await next()
     await page!.getByLabel('名字', { exact: true }).fill('米米')
     await next()
     await expect(page!.getByRole('checkbox', { name: /蝦皮店長/ })).toBeChecked()
@@ -341,6 +343,7 @@ test('hires a teammate with custom work instructions and reopens the saved form'
     await page.getByLabel('使用類型').selectOption('personal')
     await expect(page.getByLabel('辦公室名稱（選填）')).toHaveAttribute('placeholder', '明美 的辦公室')
     await next()
+    await button('之後再填').click()
     await next()
     await expect(button('個人助理')).toHaveAttribute('aria-pressed', 'true')
     for (const name of ['個人秘書', '行程管家']) {
@@ -350,7 +353,7 @@ test('hires a teammate with custom work instructions and reopens the saved form'
     await next()
     await button('進入辦公室').click()
     await expect(page.locator('.business')).toHaveText('明美 的辦公室')
-    await expect(page.locator('body')).not.toContainText(/店|顧客/)
+    await expect(page.getByLabel('交代工作給助理')).toHaveAttribute('placeholder', /行程|待辦/)
     if (!screenshots) await page.evaluate(() => window.office.settings('zh-TW', 'claude'))
     await button('聘請夥伴').click()
     const hire = page.getByRole('dialog', { name: '聘請夥伴' })
@@ -362,10 +365,17 @@ test('hires a teammate with custom work instructions and reopens the saved form'
     await webRole.check()
     await hire.getByLabel('名字', { exact: true }).fill('小程')
     await expect(instructions).toHaveValue(web.instructions['zh-TW'])
+    await expect(hire.getByRole('heading', { name: /^(部門|職位)$/ })).toHaveText(['部門', '職位'])
+    await hire.getByRole('button', { name: '客服部' }).click()
+    await expect(hire.getByText('目前職位：網站小幫手（工程部）')).toBeVisible()
+    await expect(instructions).toHaveValue(web.instructions['zh-TW'])
+    await hire.getByRole('button', { name: '工程部' }).click()
+    await expect(webRole).toBeChecked()
     if (screenshots) {
       expect(await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio, document.documentElement.lang]))
         .toEqual([1280, 800, 2, 'zh-TW'])
       const png = await page.screenshot({ path: 'docs/screenshots/hire.png', scale: 'device' })
+      await page.screenshot({ path: 'docs/screenshots/teammate-form.png', scale: 'device' })
       expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([2560, 1600])
       return
     }

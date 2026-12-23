@@ -1,3 +1,5 @@
+import { cleanText, memberContext, organizeInstruction, parseBusiness, quotedData, validateBusiness } from './business'
+import { screenshotTextLimit } from '../shared/screenshots'
 import { claudeModels, hasModelChoice, validModelName, engines, furnishings, kinds, legacyShirts, migrateBusinessKind, remainingSeats, seatLimit, shirts, type API, type Engine, type Member, type Hire, type Office, type OfficeView, type Task } from '../shared/model'
 import { customInstructions, findRole, role } from '../shared/roles'
 import { canPlace, firstFree, floorSize } from './grid'
@@ -17,8 +19,9 @@ export interface Host {
   detect: API['detect']
   saveKey?: API['saveKey']
   engines?: readonly Engine[]
-  cloud?: Pick<ReturnType<typeof connect>, 'seats' | 'hasAccount' | 'account' | 'redeem' | 'pack' | 'work'>
+  cloud?: Pick<ReturnType<typeof connect>, 'seats' | 'hasAccount' | 'account' | 'redeem' | 'pack' | 'work'> & Partial<Pick<ReturnType<typeof connect>, 'see'>>
   store?: ReturnType<typeof packCache>
+  online?(): boolean
   pricing?: string
   extra?(): Pick<OfficeView, 'line' | 'currentVersion' | 'update'>
 }
@@ -37,7 +40,7 @@ export function createOffice(host: Host) {
   let syncFailed = false
   let office: Office = { profile: null, members: [], furniture: [], tasks: [], drafts: [] }
   function view(): OfficeView {
-    return { ...officeView(), pricing: host.pricing, ...host.extra?.() }
+    return { ...officeView(), canSee: !!cloud?.hasAccount() && !!cloud.see, pricing: host.pricing, ...host.extra?.() }
   }
   function officeView(): OfficeView {
     if (!store) {
@@ -73,14 +76,18 @@ export function createOffice(host: Host) {
       (engine !== 'claude' || claudeModels.some(model => h.model === model))))
     // A saved teammate can outlive a damaged or temporarily unavailable pack.
     const job = saved && h.roleId.includes('-') ? findRole(h.roleId, store?.packs) : role(h.roleId, store?.packs)
-    const instructions = customInstructions(h.instructions, saved ? undefined : job?.instructions[profile.language])
+    const range = h.screenshotInstructions
+    const instructions = customInstructions(h.instructions, saved || range ? undefined : job?.instructions[profile.language])
+    requireValid(range === undefined || (Array.isArray(range) && range.length === 2 &&
+      Number.isSafeInteger(range[0]) && Number.isSafeInteger(range[1]) && range[0] >= 0 &&
+      range[1] > range[0] && instructions !== undefined && range[1] <= instructions.length))
     return {
       name: clean(h.name),
       roleId: job?.id ?? clean(h.roleId),
       look: { shirt: h.look.shirt, seed: h.look.seed },
       ...(h.engine !== undefined && { engine: h.engine }),
       ...(h.model !== undefined && { model: h.model }),
-      ...(instructions !== undefined && { instructions }),
+      ...(instructions !== undefined && { instructions, ...(range && { screenshotInstructions: [range[0], range[1]] as [number, number] }) }),
     }
   }
   async function syncAccount(code?: string) {
@@ -116,6 +123,8 @@ export function createOffice(host: Host) {
   if (json !== null) {
     const data = JSON.parse(json) as Office
     requireValid(data.profile && data.members.some((m) => m.isAssistant) && Array.isArray(data.drafts))
+    data.profile.business = validateBusiness(data.profile.business)
+    requireValid(data.profile.businessNudgeDismissed === undefined || typeof data.profile.businessNudgeDismissed === 'boolean')
     data.profile.businessKind = migrateBusinessKind(data.profile.businessKind)
     if (host.engines) {
       requireValid(enabled(data.profile.defaultEngine) && ['zh-TW', 'en'].includes(data.profile.language) &&
@@ -147,6 +156,7 @@ export function createOffice(host: Host) {
       tiles.push(item.desk)
     }
     for (const task of data.tasks) {
+      if (task.screenshotText !== undefined) task.screenshotText = attachment(task.screenshotText)
       if (task.status === 'working') task.status = 'problem'
       for (const step of task.steps) if (step.status === 'working') step.status = 'problem'
     }
@@ -154,6 +164,23 @@ export function createOffice(host: Host) {
     host.save(JSON.stringify(office))
   }
 
+  function attachment(value: unknown) {
+    if (value === undefined) return
+    requireValid(typeof value === 'string' && value.length <= screenshotTextLimit &&
+      !/data:image\/[^;,\s]+;base64,/i.test(value))
+    return cleanText(value) || undefined
+  }
+  function lineOffice(): OfficeView {
+    const data = officeView()
+    if (!data.profile || (!data.profile.business && !data.members.some(m => m.screenshotInstructions))) return data
+    return { ...data, members: data.members.map(member => findRole(member.roleId, data.cloud?.packs)
+      ? { ...member, instructions: memberContext(data, member) }
+      : member) }
+  }
+  function ask(member: Member & { engine: Engine }, prompt: string, demo: () => string, usePoints?: boolean) {
+    requireValid(/^[0-9a-f-]{36}$/.test(member.id))
+    return host.run(member, prompt, demo, cloud && (() => cloud.work(prompt, usePoints)))
+  }
   const actions: Omit<API, 'line' | 'checkUpdate' | 'installUpdate'> = {
     onChange(listener) {
       listeners.add(listener)
@@ -191,6 +218,7 @@ export function createOffice(host: Host) {
           ['en', 'zh-TW'].includes(p.language) &&
           Array.isArray(team) && team.length <= seatLimit(cloud?.seats) + 1,
       )
+      const business = validateBusiness(p.business)
       const hires = team.map(h => validate(h, p))
       requireValid(hires[0]?.roleId === 'assistant' && !hires.slice(1).some((h) => h.roleId === 'assistant'))
       office.profile = {
@@ -199,6 +227,7 @@ export function createOffice(host: Host) {
         language: p.language,
         businessKind: p.businessKind,
         defaultEngine: p.defaultEngine,
+        ...(business && { business }),
         ...(cloud && { usePoints: false }),
       }
       hires.forEach(hire)
@@ -270,11 +299,43 @@ export function createOffice(host: Host) {
       d.body = clean(body)
       d.status = status
     }),
-    async submit(value) {
+    saveBusiness: persist(value => {
+      requireValid(office.profile)
+      const business = validateBusiness(value)
+      if (business) office.profile.business = business
+      else delete office.profile.business
+    }),
+    dismissBusinessNudge: persist(() => {
+      requireValid(office.profile)
+      office.profile.businessNudgeDismissed = true
+    }),
+    async organizeBusiness(value) {
+      const data = officeView()
+      const profile = data.profile
+      // ponytail: keep pasted source material within the built-in engine's request limit.
+      requireValid(profile && typeof value === 'string' && value.length <= 6000)
+      const boss = data.members.find(m => m.isAssistant)!
+      const prompt = organizeInstruction + '\n' + quotedData({ material: cleanText(value) })
+      return parseBusiness(await ask({ ...boss, engine: profile.defaultEngine, model: undefined }, prompt, () =>
+        '賣什麼、客人是誰：手作茶具，平常在家泡茶的客人\n營業或回覆時間：週二到週日 11:00 到 19:00', profile.usePoints))
+    },
+    async see(images) {
+      if (!office.profile || !cloud?.see || !cloud.hasAccount() || host.online?.() === false)
+        return { error: 'screenshotUnavailable' }
+      try {
+        const text = cleanText(await cloud.see(images, office.profile.language))
+        return text ? { text } : { error: 'engineEmpty' }
+      } catch (error) {
+        return { error: error instanceof EngineError ? error.kind : 'engineProvider' }
+      }
+    },
+    async submit(value, screenshotText) {
       requireValid(office.profile && !office.tasks.some((task) => task.status === 'working'))
+      const transcript = attachment(screenshotText)
       const task: Task = {
         id: crypto.randomUUID(),
         text: clean(value),
+        ...(transcript && { screenshotText: transcript }),
         createdAt: host.now().toISOString(),
         status: 'working',
         steps: [],
@@ -291,10 +352,7 @@ export function createOffice(host: Host) {
       void perform(
         view(),
         task,
-        (member, prompt, demo) => {
-          requireValid(/^[0-9a-f-]{36}$/.test(member.id))
-          return host.run(member, prompt, demo, cloud && (() => cloud.work(prompt, usePoints)))
-        },
+        (member, prompt, demo) => ask(member, prompt, demo, usePoints),
         save,
       ).catch(() => {
         task.status = 'problem'
@@ -332,5 +390,5 @@ export function createOffice(host: Host) {
   const receipt = persist((memberId: string, title: string, body: string) => {
     office.drafts.unshift({ id: crypto.randomUUID(), taskId: '', memberId, title, body, status: 'new' })
   })
-  return { actions, officeView, notify, start, receipt }
+  return { actions, officeView, lineOffice, notify, start, receipt }
 }

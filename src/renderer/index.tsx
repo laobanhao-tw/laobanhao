@@ -1,3 +1,5 @@
+import { BusinessDialog } from './Business'
+import { useTaskScreenshots } from './TaskScreenshots'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { createRoot } from 'react-dom/client'
 import { freeSeats, helpPages, remainingSeats, seatLimit, shirts, type OfficeView, type Office, type Failure, type Draft, type Member, type Profile } from '../shared/model'
@@ -65,6 +67,7 @@ function SoftwareUpdate({ dismiss }: { dismiss?: () => void }) {
 }
 function Settings({ profile, close }: { profile: Profile } & Close) {
   const cloud = useOffice(s => s.data?.cloud)
+  const [businessOpen, showBusiness] = useState(false)
   const [lineOpen, showLine] = useState(false)
   const [points, prefer] = useState(!!profile.usePoints)
   const [engine, change] = useState(profile.defaultEngine)
@@ -73,6 +76,8 @@ function Settings({ profile, close }: { profile: Profile } & Close) {
   return (
     <Modal title={t('settings')} close={close}>
       {!web && <button className="line-connect" onClick={() => openFinance()}>{t('finance')}</button>}
+      <button className="line-connect" onClick={() => showBusiness(true)}>{t('businessFacts')}</button>
+      {businessOpen && <BusinessDialog business={profile.business} close={() => showBusiness(false)} />}
       {web && <InstallHelp />}
       {web && <DesktopOnly line />}
       {!web && cloud && <button className="line-connect" onClick={() => showLine(true)}>{t('lineConnect')}</button>}
@@ -118,6 +123,10 @@ function History({ data, close }: { data: Office } & Close) {
               <p>{step.instruction}</p>
               {step.failure && <Problem failure={step.failure} />}
               <div className="body">{step.result}</div>
+          {task.screenshotText && <>
+            <h4>{t('screenshotContents')}</h4>
+            <p className="screenshot-text">{task.screenshotText}</p>
+          </>}
             </section>
           ))}
           {task.summary && (
@@ -329,11 +338,12 @@ function FullOffice({ data, edit, close }: { data: OfficeView; edit: (m: Member)
 }
 function Desktop({ data }: { data: OfficeView }) {
   const profile = data.profile!
-  const [panel, set] = useState<'hire' | 'tasks' | 'settings' | Member>()
+  const [panel, set] = useState<'hire' | 'tasks' | 'settings' | 'business' | Member>()
   const software = useOffice(s => s.data?.update)
   const [dismissed, dismiss] = useState<string>()
   const [drafts, showDrafts] = useState(false)
   const [text, write] = useState('')
+  const [submitting, submit] = useState(false)
   const box = useRef<HTMLTextAreaElement>(null)
   const cloud = useOffice(s => s.data?.cloud)
   useEffect(() => {
@@ -345,6 +355,7 @@ function Desktop({ data }: { data: OfficeView }) {
   const task = data.tasks[0]
   const full = remainingSeats(data.members, cloud?.seats) <= 0
   const busy = task?.status === 'working'
+  const screenshots = useTaskScreenshots(busy || submitting)
   const assistant = data.members.find((m) => m.isAssistant)!
   const close = () => set(undefined)
   return (
@@ -370,6 +381,15 @@ function Desktop({ data }: { data: OfficeView }) {
         <div className="left">
           <Floor members={data.members} furniture={data.furniture} task={task} edit={set} />
           <section className="composer">
+            {!profile.businessNudgeDismissed && Object.keys(profile.business ?? {}).length < 3 && (
+              <section className="suggestion business-nudge">
+                <p>{t('businessNudge')}</p>
+                <div className="actions">
+                  <button onClick={() => set('business')}>{t('businessFacts')}</button>
+                  <button onClick={() => act(window.office.dismissBusinessNudge())}>{t('dismiss')}</button>
+                </div>
+              </section>
+            )}
             <div className="row">
               <Person {...assistant.look} />
               <h3>{t('ask')}</h3>
@@ -388,8 +408,9 @@ function Desktop({ data }: { data: OfficeView }) {
             </div>
             {cloud?.packError && <p role="alert">{t('packError')}</p>}
             <Jobs fill={value => { write(value); box.current?.focus() }} />
-            <div className="row">
+            <div className="row compose-input">
               <textarea
+                {...screenshots.area}
                 ref={box}
                 rows={2}
                 aria-label={t('ask')}
@@ -399,15 +420,21 @@ function Desktop({ data }: { data: OfficeView }) {
               />
               <button
                 className="primary"
-                disabled={!text.trim() || busy}
+                disabled={!text.trim() || busy || submitting || screenshots.pending}
                 onClick={async () => {
-                  if (await act(window.office.submit(text), 'taskError')) write('')
+                  submit(true)
+                  if (await act(window.office.submit(text, screenshots.text || undefined), 'taskError')) {
+                    write('')
+                    screenshots.clear()
+                  }
+                  submit(false)
                 }}
               >
                 {t('send')}
                 <span aria-hidden="true">↗</span>
               </button>
             </div>
+            {screenshots.controls}
           </section>
         </div>
         <Inbox data={data} />
@@ -425,6 +452,7 @@ function Desktop({ data }: { data: OfficeView }) {
       </div>
       {!web && <Finance />}
       {panel === 'settings' && <Settings profile={profile} close={close} />}
+      {panel === 'business' && <BusinessDialog business={profile.business} close={close} />}
       {panel === 'tasks' && <History data={data} close={close} />}
       {panel === 'hire' && full && <FullOffice data={data} edit={set} close={close} />}
       {((panel === 'hire' && !full) || typeof panel === 'object') && (

@@ -4,6 +4,12 @@ import { findRole, roles } from '../shared/roles'
 import { DepartmentIcon } from './DepartmentIcon'
 import { t, useOffice } from './state'
 
+export function visiblePositions<T extends { id: string; roles: { id: string }[] }>(groups: T[], roleId: string, active?: string) {
+  const current = groups.find(group => group.roles.some(role => role.id === roleId))
+  const listed = groups.find(group => group.id === active) ?? current
+  return { current, listed }
+}
+
 type Props = {
   selected: string[]
   limit?: number
@@ -19,12 +25,12 @@ export function RolePicker({ selected, limit, change }: Props) {
     })),
     ...packs.map(p => ({ id: 'pack:' + p.id, name: p.name[lang], roles: p.roles })),
   ]
-  const [active, choose] = useState(() => groups.find(g => g.roles.some(r => r.id === selected[0]))?.id)
-  const group = groups.find(g => g.id === active)
+  const [active, choose] = useState<string>()
+  const { current: currentGroup, listed: group } = visiblePositions(groups, selected[0], active)
   const current = findRole(selected[0], packs)
   return (
     <>
-      {limit === undefined && <h3>{current ? t('role') + ' · ' + current.name[lang] : t('chooseRole')}</h3>}
+      {limit === undefined && <h3>{t('department')}</h3>}
       {limit !== undefined && (
         <div className="chosen">
           <strong aria-live="polite">{t('teamCount', { count: selected.length, limit })}</strong>
@@ -43,8 +49,12 @@ export function RolePicker({ selected, limit, change }: Props) {
           </button>
         ))}
       </div>
+      {limit === undefined && <h3>{t('position')}</h3>}
+      {limit === undefined && current && currentGroup && group !== currentGroup && (
+        <p className="hint">{t('currentPosition', { role: current.name[lang], department: currentGroup.name })}</p>
+      )}
       {group && (
-        <div className="team" role="group" aria-label={t('role')}>
+        <div className="team" role="group" aria-label={t('position')}>
           {group.roles.map(r => (
             <label key={r.id}>
               <input type={limit === undefined ? 'radio' : 'checkbox'} name="role"
