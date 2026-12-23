@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { resolve } from 'node:path'
-import { access, answer, refund, refundDraft, routine, secret } from '../lineFake'
+import { channelId, answer, refund, refundDraft, routine, secret } from '../lineFake'
 import { expectClearFloor } from './geometry'
 import { cloudFake, pack, shopRole, preorder, updatedTitle, code, freeJob, freeDraft, freeSummary, packDraft, packSummary, busyJob } from '../cloudFake'
 
@@ -53,7 +53,7 @@ test('use built-in AI, redeem points and a pack, and reopen with the updated pac
     await composer().fill(text)
     await button('交給助理').click()
   }
-  async function snap(name: 'points' | 'jobs' | 'line-connect' | 'line-inbox' | 'line-auto') {
+  async function snap(name: 'points' | 'jobs' | 'line-connect' | 'line-inbox') {
     if (!screenshots) return
     expect(await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio, document.documentElement.lang]))
       .toEqual([1280, 800, 2, 'zh-TW'])
@@ -190,10 +190,11 @@ test('use built-in AI, redeem points and a pack, and reopen with the updated pac
     }
     await button('連接 LINE 官方帳號').click()
     await expect(inPanel('自動回覆')).toHaveAttribute('aria-pressed', 'true')
-    await snap('line-connect')
     await inPanel('我來按傳送').click()
+    await inPanel('改用手動連接').click()
+    await snap('line-connect')
+    await panel.getByLabel('Channel ID', { exact: true }).fill(channelId)
     await panel.getByLabel('Channel secret', { exact: true }).fill(secret)
-    await panel.getByLabel('Channel access token (long-lived)', { exact: true }).fill(access)
     await panel.getByLabel('店家網站（選填）').fill('https://haru.example')
     line.active = false
     await inPanel('連接並測試').click()
@@ -245,7 +246,7 @@ test('use built-in AI, redeem points and a pack, and reopen with the updated pac
     await expect(inbox).not.toContainText('偽造訊息')
     await button('已傳送').click()
     await expect(card(routine).filter({ hasText: '自動' })).toContainText(answer)
-    await snap('line-auto')
+    await expect(inbox).toContainText('今天自動回覆 1 / 300 則')
     await button('待確認').click()
     line.exhausted = true
     await card(refund).getByRole('button', { name: '傳送', exact: true }).click()

@@ -102,24 +102,26 @@
 
 ## 讓夥伴幫你回 LINE 官方帳號
 
-到「設定」點「連接 LINE 官方帳號」，接上你自己的帳號。可以選「自動回覆」或「我來按傳送」。
+到「設定」點「連接 LINE 官方帳號」，選「自動回覆」或「我來按傳送」，再點「自動連接（建議）」。在新視窗登入 LINE，選好官方帳號，再按上方的「開始連接」。
+
+老闆好會讀取這個帳號的 Channel ID 和 Channel secret，設定接收訊息的網址，並開啟 Webhook。選「自動回覆」時，還會關閉 LINE 的「自動回應訊息」，避免重複回覆。如果找不到開關，請照視窗上方的提示操作。
+
+登入、輸入驗證碼、啟用 Messaging API、選擇服務提供者、同意條款和確認變更，都由你自己操作。老闆好不會讀取或儲存登入帳號、密碼或驗證碼，關閉視窗就會清除這次的登入資料。
 
 - 選「自動回覆」時，常見問題會在一分鐘內自動回覆，這種回覆 LINE 不收費。
 - 提到退款、客訴、健康、法律，或夥伴判斷缺少店家資訊的問題，客人會先收到一則簡短的「已收到」通知（每位客人每 30 分鐘最多一次），再等你處理。
-- 自動回覆的常見問題有上限，每位客人每天 8 則、全部每天 300 則。
+- 免費版每天最多自動回覆 50 則，加購任一擴充包後每天 300 則，每位客人每天最多 8 則。「已收到」通知不計入上限。達到上限後，夥伴仍會在草稿額度內寫好回覆，留在「待確認」等你按「傳送」。
 - 打開「暫停」就會停止所有傳送。
 - 每一則自動回覆都列在「已傳送」並標上「自動」，方便你檢查。
 - 超過一分鐘後才傳送，會用掉官方帳號的訊息額度。
 
-**需要準備**　先在 LINE 官方帳號啟用 Messaging API，再把 Channel secret 和 Channel access token (long-lived) 自己貼進連接畫面。建議同時關閉 LINE 的關鍵字自動回應，避免客人收到兩次回覆。
+**手動連接**　點「改用手動連接」，在 LINE 官方帳號管理後台的「設定」→「Messaging API」啟用服務，從同一頁複製 Channel ID 和 Channel secret，貼回老闆好。到「回應設定」開啟 Webhook，若選了「自動回覆」，也請關閉「自動回應訊息」。
 
-**隱私**　這兩組資料和私密金鑰只會加密存在這台電腦。轉送伺服器只暫存加密訊息，這台電腦收到後就會刪除。客人的訊息只會交給內建 AI 或 DeepSeek 寫草稿，不會交給你電腦上的 Claude、ChatGPT 或 Antigravity。老闆好開著才能接收訊息。
+**隱私**　這兩組資料和私密金鑰只會加密存在這台電腦。短效存取權杖只留在記憶體中。轉送伺服器只暫存加密訊息，這台電腦收到後就會刪除。客人的訊息只會交給內建 AI 或 DeepSeek 寫草稿，不會交給你電腦上的 Claude、ChatGPT 或 Antigravity。老闆好開著才能接收訊息。
 
-![連接 LINE 官方帳號的畫面](docs/screenshots/line-connect.png)
+![自動連接 LINE 官方帳號](docs/screenshots/line-auto.png)
 
 ![需要你看裡等你按傳送的 LINE 訊息和草稿](docs/screenshots/line-inbox.png)
-
-![已傳送裡標上自動的 LINE 回覆](docs/screenshots/line-auto.png)
 
 ## 財務夥伴幫你對帳
 
@@ -185,20 +187,24 @@ The local `office.json` file contains readable business data and drafts. Close t
 
 ### Let a teammate answer your LINE Official Account
 
-Open Settings, choose to connect a LINE Official Account and connect your own. Pick automatic replies or press Send yourself.
+In Settings, choose “Connect a LINE Official Account”. Pick “Automatic replies” or “Send manually”, then “Connect automatically (recommended)”. Sign in to LINE in the new window, select your account and press “Start connecting” at the top.
+
+Laobanhao reads the Channel ID and Channel secret, sets the URL for incoming messages and turns on Webhook. In automatic mode it also turns off LINE’s auto-response messages to avoid duplicate replies. If it can’t find a switch, follow the instructions at the top of the window.
+
+You sign in, enter verification codes, enable the Messaging API, choose a provider, accept terms and confirm changes yourself. Laobanhao never reads or saves your login, password or verification codes. Closing the window clears the sign-in session.
 
 - In automatic mode, common questions are answered inside one minute, which LINE does not charge for.
 - Questions about refunds, complaints, health or legal matters, or shop facts the teammate judges to be missing, get a short "received" note (at most once per customer every 30 minutes) and wait for you.
-- Automatic answers are capped at 8 per customer and 300 in total per day.
+- The free plan includes 50 automatic answers a day. Any purchased pack raises the daily limit to 300. Each customer can receive up to 8 a day. Acknowledgments don’t count. After the limit, drafts still appear in New for you to send, subject to the usual drafting limits.
 - The pause switch stops all sending.
 - Every automatic reply is listed under Sent with an automatic label for you to audit.
 - Sending after the one-minute window uses your account's message quota.
 
-**What you need**  Turn on the Messaging API, then paste your Channel secret and Channel access token (long-lived) into the connect screen yourself. Turn off LINE keyword auto-responses so customers are not answered twice.
+**Manual setup**  Choose “Connect manually instead”. In LINE Official Account Manager, open Settings → Messaging API, enable it and copy the Channel ID and Channel secret from that page. Paste both into Laobanhao. In Response settings, turn on Webhook and turn off auto-response messages if you chose automatic replies.
 
-**Privacy**  The two values and the private key stay encrypted on this computer. The relay server only holds sealed messages until this computer fetches them. Customer messages are only sent to the built-in AI or DeepSeek for drafting, never to Claude, ChatGPT or Antigravity tools on your computer. The app must be open to receive messages.
+**Privacy**  The two values and the private key stay encrypted on this computer. Short-lived access tokens stay in memory only. The relay server only holds sealed messages until this computer fetches them. Customer messages are only sent to the built-in AI or DeepSeek for drafting, never to Claude, ChatGPT or Antigravity tools on your computer. The app must be open to receive messages.
 
-The connect screen and both inbox views are pictured in the Chinese section above.
+The connect screen and inbox are pictured in the Chinese section above.
 
 ### Reconcile payments with your finance teammate
 

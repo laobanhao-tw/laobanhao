@@ -14,7 +14,8 @@ import { translate } from '../shared/i18n'
 import { createOffice } from '../core/office'
 import { allowedHelpPage, detectEngines, runEngine } from './engines'
 import { cloudUrl, siteUrl } from '../shared/cloud'
-import { lineBase, lineClient } from './line'
+import { lineBase, lineClient, validLineSetup } from './line'
+import { openLineSetup } from './lineSetup'
 import { cloudClient } from './cloud'
 import { packStore, write } from './packs'
 
@@ -109,7 +110,8 @@ app
     const test = bankTest(app.isPackaged)
     const finance = financeStore(root, safeStorage, test)
     let bank: BrowserWindow | undefined
-    win.on('closed', () => { line?.stop(); bank?.destroy() })
+    let setup: BrowserWindow | undefined
+    win.on('closed', () => { line?.stop(); bank?.destroy(); setup?.destroy() })
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     win.webContents.on('will-navigate', (event) => event.preventDefault())
     session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
@@ -149,7 +151,18 @@ app
         return result
       },
       async line(action) {
-        requireValid(line && officeView().profile)
+        const profile = officeView().profile
+        requireValid(line && profile)
+        if (action.type === 'setup') {
+          if (line.view() || !validLineSetup(action)) return 'lineInvalid'
+          if (setup) setup.focus()
+          else {
+            setup = openLineSetup(profile.language, action, line)
+            setup.once('closed', () => { setup = undefined })
+          }
+          return
+        }
+        if (setup && ['connect', 'retry', 'disconnect', 'settings'].includes(action.type)) return 'lineInvalid'
         return line.action(action)
       },
       checkUpdate: () => software.check(true),

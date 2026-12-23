@@ -75,14 +75,14 @@ export function linksAllowed(text: string, links: string[]) {
 
 export function automaticAllowed(input: {
   check: string; text: string; message: string; links: string[]; timestamp: number; now: number
-  customerCount: number; total: number
+  customerCount: number; total: number; cap: number
 }) {
   const { text, check, message, links, timestamp, now, customerCount, total } = input
   const sensitive = /退款|退費|退貨|客訴|抱怨|投訴|申訴|付款|支付|扣款|刷卡|匯款|轉帳|入帳|款項|法律|提告|訴訟|律師|醫療|醫生|健康|過敏|懷孕|用藥|生氣|氣死|爛|憤怒|😡|🤬|refund|complain|payment|chargeback|legal|lawyer|medical|health|angry|furious/i
   return check === '常見問題' && !sensitive.test(message + '\n' + text) &&
     routeFor(timestamp, now) === 'reply' && !!text.trim() && text.length <= 500 &&
     !/待\s*確\s*認|pending confirmation|to be confirmed/i.test(text) &&
-    linksAllowed(text, links) && customerCount < 8 && total < 300
+    linksAllowed(text, links) && customerCount < 8 && total < input.cap
 }
 
 export function holdingAllowed(last: number | undefined, now: number) {
@@ -145,8 +145,9 @@ type History = {
   chats: Conversation[]; items: Incoming[]; sent: Sent[]; seen: string[]
   draftCalls?: { day: number; users: string[] }
 }
-type Connection = History & LineSettings & {
-  id: number; hook: string; secret: string; token: string; privateKey: string
+type Credentials = { secret: string } & ({ channelId: string } | { token: string })
+type Connection = History & LineSettings & Credentials & {
+  id: number; hook: string; privateKey: string
   name: string; basicId: string; bot?: string; active: boolean; paused: boolean; dropped: number; after: number
 }
 type Storage = Pick<SafeStorage, 'isEncryptionAvailable' | 'encryptString' | 'decryptString'>
@@ -162,6 +163,10 @@ const issue = (e: unknown) => e instanceof Problem ? e.issue : 'lineNetwork'
 export function lineBase(packaged: boolean, override = process.env.LAOBANHAO_LINE_API) {
   if (!packaged && override && /^http:\/\/(127\.0\.0\.1|localhost):\d+\/?$/.test(override)) return new URL(override).origin
   return 'https://api.line.me'
+}
+
+export function validLineSetup(a: Extract<LineAction, { type: 'connect' | 'setup' }>) {
+  return typeof a.automatic === 'boolean' && typeof a.website === 'string' && (!a.website || !!address(a.website))
 }
 
 function append(chat: Conversation, turn: Turn) {
@@ -195,6 +200,9 @@ export function lineClient(root: string, storage: Storage, cloud: Cloud, relayBa
     catch { c.paused = true; warning = 'lineStorage'; notify(); throw new Problem('lineStorage') }
     notify()
   }
+  // ponytail: count only FAQ answers against the daily plan limit, including in-flight sends.
+  const cap = () => office().cloud?.packs.length ? 300 : 50
+  const answers = (c: Connection, now: number) => c.sent.filter(s => s.automatic && !s.holding && day(s.time) === day(now))
   function view(): LineView | undefined {
     const c = state
     if (!c) return
@@ -203,18 +211,52 @@ export function lineClient(root: string, storage: Storage, cloud: Cloud, relayBa
       items: c.items.map(({ id, name, memberId, message, draft, replyUntil, status, error, drafting }) =>
         ({ id, name, memberId, message, draft, replyUntil: replyUntil ? replyUntil - cloud.relayOffset : 0, status, error, drafting })),
       sent: c.sent.map(({ user, ...item }) => item),
-      today: c.sent.filter(s => s.automatic && day(s.time) === day(Date.now())).length }
+      today: answers(c, Date.now()).length, cap: cap() }
   }
-  async function api(token: string, path: string, body?: object, method = body ? 'POST' : 'GET') {
+  // Share an in-flight issue across concurrent calls. Nothing in this cache is serialized.
+  async function issueToken(c: { channelId: string; secret: string }) {
+    const now = Date.now()
+    const response = await request(apiBase + '/oauth2/v3/token', {
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'client_credentials', client_id: c.channelId, client_secret: c.secret }),
+    })
+    if ([400, 401, 403].includes(response.status)) throw new Problem('lineReconnect')
+    if (!response.ok) throw new Problem('lineNetwork')
+    const { token_type, access_token, expires_in } = await response.json()
+    if (token_type !== 'Bearer' || !validText(access_token) || !Number.isSafeInteger(expires_in) || expires_in <= 0)
+      throw new Problem('lineNetwork')
+    return { token: access_token as string, expires: now + expires_in * 1000 }
+  }
+  const tokens = new WeakMap<Credentials, ReturnType<typeof issueToken>>()
+  async function bearer(c: Credentials, rejected?: string): Promise<string> {
+    if ('token' in c) return c.token
+    const cached = tokens.get(c)
+    if (cached) {
+      const { token, expires } = await cached
+      if (token !== rejected && expires - Date.now() > 120000) return token
+      if (tokens.get(c) !== cached) return bearer(c)
+    }
+    const fresh = issueToken(c)
+    tokens.set(c, fresh)
+    try { return (await fresh).token }
+    catch (e) { tokens.delete(c); throw e }
+  }
+  async function api(c: Credentials, path: string, body?: object, method = body ? 'POST' : 'GET') {
     const sendingMessage = path.startsWith('message/') && method === 'POST'
     const controller = new AbortController()
     if (sendingMessage) aborts.add(controller)
     try {
-      const response = await request(apiBase + '/v2/bot/' + path, {
+      const call = (token: string) => request(apiBase + '/v2/bot/' + path, {
         method, redirect: 'error', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
         headers: { Authorization: 'Bearer ' + token, ...(body && { 'Content-Type': 'application/json' }) },
         body: body && JSON.stringify(body),
       })
+      const token = await bearer(c)
+      let response = await call(token)
+      // ponytail: only retry a rejected stateless credential once.
+      if ('channelId' in c && (response.status === 401 || response.status === 403))
+        response = await call(await bearer(c, token))
       if (path === webhook && method === 'GET' && response.status === 404) return {}
       if (path === webhook && method === 'PUT' && response.status === 400 && (body as { endpoint: string }).endpoint === '')
         throw new Problem('lineClear')
@@ -229,7 +271,7 @@ export function lineClient(root: string, storage: Storage, cloud: Cloud, relayBa
     } finally { aborts.delete(controller) }
   }
   async function quota(c: Connection) {
-    const [limit, used] = await Promise.all([api(c.token, 'message/quota'), api(c.token, 'message/quota/consumption')])
+    const [limit, used] = await Promise.all([api(c, 'message/quota'), api(c, 'message/quota/consumption')])
     if (state !== c) return
     if (limit.type === 'none') left = null
     else if (Number.isSafeInteger(limit.value) && limit.value >= 0 && Number.isSafeInteger(used.totalUsage) && used.totalUsage >= 0)
@@ -241,11 +283,11 @@ export function lineClient(root: string, storage: Storage, cloud: Cloud, relayBa
     void quota(c).catch(e => { if (state === c) { left = undefined; if (issue(e) === 'lineReconnect') warning = issue(e); notify() } })
   }
   async function activate(c: Connection) {
-    if ((await api(c.token, webhook)).endpoint !== c.hook)
-      await api(c.token, webhook, { endpoint: c.hook }, 'PUT')
-    const test = await api(c.token, 'channel/webhook/test', {})
-    const info = await api(c.token, webhook)
-    if (info.active === false || test.success === false) throw new Problem('lineOff')
+    if ((await api(c, webhook)).endpoint !== c.hook)
+      await api(c, webhook, { endpoint: c.hook }, 'PUT')
+    const test = await api(c, 'channel/webhook/test', {})
+    const info = await api(c, webhook)
+    if (info.active !== true || test.success === false) throw new Problem('lineOff')
     if (test.success !== true || info.endpoint !== c.hook) throw new Problem('lineNetwork')
     c.active = true
     warning = undefined
@@ -254,27 +296,27 @@ export function lineClient(root: string, storage: Storage, cloud: Cloud, relayBa
     void poll()
   }
   async function connect(a: Extract<LineAction, { type: 'connect' }>) {
-    if (state || !office().profile || !validText(a.secret) || !validText(a.token) ||
-        typeof a.automatic !== 'boolean' || typeof a.website !== 'string' || (a.website && !address(a.website)))
+    if (state || !office().profile || !validLineSetup(a) || !validText(a.channelId) || !validText(a.secret) ||
+        !/^\d{5,20}$/.test(a.channelId.trim()) || !/^[0-9a-f]{32}$/i.test(a.secret.trim()))
       throw new Problem('lineInvalid')
     if (!storage.isEncryptionAvailable()) throw new Problem('lineStorage')
-    const token = a.token.trim()
-    const { displayName, basicId, userId } = await api(token, 'info')
+    const credentials = { channelId: a.channelId.trim(), secret: a.secret.trim() }
+    const { displayName, basicId, userId } = await api(credentials, 'info')
     if (!validText(displayName) || !validText(basicId) || basicId.length > 64 ||
         (userId !== undefined && (!validText(userId) || userId.length > 64))) throw new Problem('lineReconnect')
     const pair = await subtle.generateKey(curve, true, ['deriveBits'])
     const privateKey = b64(await subtle.exportKey('pkcs8', pair.privateKey))
     const publicKey = b64(await subtle.exportKey('raw', pair.publicKey))
     const path = archive(userId ?? basicId)
-    const old: History = existsSync(path) ? read(path) : { items: [], sent: [], chats: [], seen: [] }
+    const { items, sent, chats, seen }: History = existsSync(path) ? read(path) : { items: [], sent: [], chats: [], seen: [] }
     const { id, hookUrl } = await cloud.relay('connections', { publicKey }) as { id: number; hookUrl: string }
     if (!Number.isSafeInteger(id) || id <= 0 || typeof hookUrl !== 'string' ||
         !hookUrl.startsWith(new URL(relayBase).origin + '/api/line/hook/') ||
         !/^\/api\/line\/hook\/[\w-]{43}$/.test(new URL(hookUrl).pathname)) throw new Problem('lineNetwork')
-    state = { ...old, id, hook: hookUrl, secret: a.secret.trim(), token, privateKey,
+    state = Object.assign(credentials, { items, sent, chats, seen, id, hook: hookUrl, privateKey,
       name: displayName, basicId, bot: userId, active: false, paused: false, dropped: 0, after: 0,
       automatic: a.automatic, holding: translate(office().profile!.language, 'lineDefault'),
-      links: [a.website, 'https://line.me/R/ti/p/' + basicId].filter(Boolean) }
+      links: [a.website, 'https://line.me/R/ti/p/' + basicId].filter(Boolean) })
     try { save(state) } catch (e) {
       state = undefined
       await cloud.relay('connections/' + id, undefined, true)
@@ -294,8 +336,8 @@ export function lineClient(root: string, storage: Storage, cloud: Cloud, relayBa
     pause(c, true)
     let clearFailed = false
     try {
-      const info = await api(c.token, webhook)
-      if (info.endpoint === c.hook) await api(c.token, webhook, { endpoint: '' }, 'PUT')
+      const info = await api(c, webhook)
+      if (info.endpoint === c.hook) await api(c, webhook, { endpoint: '' }, 'PUT')
     } catch (e) {
       if (!['lineReconnect', 'lineClear'].includes(issue(e))) throw e
       clearFailed = true
@@ -327,7 +369,7 @@ export function lineClient(root: string, storage: Storage, cloud: Cloud, relayBa
       // Reserve before I/O. A timeout or restart must not retry an automatic send.
       save(c)
       if (free && routeFor(item.timestamp, serverNow()) !== 'reply') throw new Problem('lineChanged')
-      await api(c.token, 'message/' + route, { ...target, messages: [{ type: 'text', text }] })
+      await api(c, 'message/' + route, { ...target, messages: [{ type: 'text', text }] })
       if (state !== c) return
       c.sent.unshift({ id: randomUUID(), sourceId: item.id, user: item.user, name: item.name, message: item.message, text,
         time: Date.now(), route, automatic, holding })
@@ -351,11 +393,11 @@ export function lineClient(root: string, storage: Storage, cloud: Cloud, relayBa
     if (c !== state || !item.auto || !item.token || !c.automatic || c.paused || sending.has(item.id) ||
         routeFor(item.timestamp, now) !== 'reply') return
     const local = Date.now()
-    const today = c.sent.filter(s => s.automatic && day(s.time) === day(local))
+    const today = answers(c, local)
     const reserved = [...pending.values()]
     const routine = item.text && automaticAllowed({ check: check ?? '', message: item.message, text: item.draft,
-      links: c.links, timestamp: item.timestamp, now, total: today.length + reserved.length,
-      customerCount: [...today, ...reserved].filter(s => s.user === item.user).length })
+      links: c.links, timestamp: item.timestamp, now, cap: cap(), total: today.length + reserved.filter(s => !s.holding).length,
+      customerCount: [...today, ...reserved].filter(s => !s.holding && s.user === item.user).length })
     if (!routine && (!holdingAllowed(c.sent.find(s => s.user === item.user && s.holding)?.time, local) ||
         reserved.some(s => s.user === item.user && s.holding))) return
     await deliver(c, item, routine ? item.draft : c.holding, 'reply', true, !routine)
@@ -363,7 +405,7 @@ export function lineClient(root: string, storage: Storage, cloud: Cloud, relayBa
   function nameFor(c: Connection, chat: Conversation) {
     if (chat.name) return
     if (!profiles.has(chat.user)) profiles.set(chat.user,
-      api(c.token, 'profile/' + encodeURIComponent(chat.user)).then(result => {
+      api(c, 'profile/' + encodeURIComponent(chat.user)).then(result => {
         if (state !== c || !validText(result.displayName)) return
         chat.name = result.displayName
         for (const i of [...c.items, ...c.sent]) if (i.user === chat.user) i.name = result.displayName
@@ -522,7 +564,7 @@ export function lineClient(root: string, storage: Storage, cloud: Cloud, relayBa
         if (left === undefined) return 'lineNetwork'
         sending.add(a.id)
         try {
-          await api(c.token, 'message/broadcast', { messages: [{ type: 'text', text: a.text }] })
+          await api(c, 'message/broadcast', { messages: [{ type: 'text', text: a.text }] })
           if (state !== c) return
           c.sent.unshift({ id: randomUUID(), name: translate(office().profile!.language, 'lineFriends'), user: '',
             message: '', text: a.text, time: Date.now(), route: 'broadcast', automatic: false, holding: false })

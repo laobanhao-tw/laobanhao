@@ -241,7 +241,8 @@ function Inbox({ data }: { data: OfficeView }) {
         <h2>{t('inbox')}</h2>
         <b className="count">{waiting + data.drafts.filter((d) => d.status === 'new').length}</b>
       </div>
-      {line && <p className="line-today">{t('lineToday', { count: line.today, waiting })}</p>}
+      {line && <p className="line-today">{t('lineToday', { count: line.today, cap: line.cap })}</p>}
+      {line && line.today >= line.cap && <p role="status">{t(line.cap === 50 ? 'lineFreeCap' : 'linePackCap')}</p>}
       {line?.issue && <p role="alert">{t(line.issue, { tab: 'Messaging API' })}</p>}
       <div className="tabs">
         {tabs.map((key) => (

@@ -13,7 +13,8 @@ export function seal(publicKey: string, signature: string, body: string) {
   return JSON.stringify({ v: 1, epk, iv: iv.toString('base64'), ct })
 }
 
-export const secret = 'test-channel-secret'
+export const channelId = '2001234567'
+export const secret = '0123456789abcdef'.repeat(2)
 export const access = 'test-line-access'
 export const answer = '週六可以取貨，請告訴我們方便的時間。'
 export const refund = '我想要退款，該怎麼辦？'
@@ -26,6 +27,7 @@ export function fakeLine(account: string) {
   let lastId = 0
   const used = new Set<string>()
   const fake = {
+    issues: 0, legacyCalls: 0, rejectCalls: [] as number[],
     endpoint: '', rejectClear: false, active: true, deleted: false, exhausted: false, profileCalls: 0, pollCalls: 0,
     sent: [] as Delivery[], rows: [] as { id: number; sealed: string; receivedAt: number }[], prompts: [] as string[],
     enqueue(messages: { id: string; text?: string; user?: string; age?: number }[], bad = false) {
@@ -39,10 +41,20 @@ export function fakeLine(account: string) {
       fake.rows.push({ id: ++lastId, receivedAt: Date.now(), sealed: seal(publicKey, signature, body) })
     },
     handle(origin: string, route: string, auth: string | undefined, raw: string, send: Send) {
+      if (route === 'POST /oauth2/v3/token') {
+        const form = new URLSearchParams(raw)
+        if (auth || form.get('grant_type') !== 'client_credentials' || form.get('client_id') !== channelId ||
+            form.get('client_secret') !== secret) return send(400, {})
+        return send(200, { token_type: 'Bearer', access_token: 'stateless-' + ++fake.issues, expires_in: 900 })
+      }
       const isLine = route.includes(' /v2/bot/')
-      if (auth !== 'Bearer ' + (isLine ? access : account)) return send(401, { error: 'bad_token' })
+      if (isLine) {
+        if (auth === 'Bearer ' + access) fake.legacyCalls++
+        else if (!fake.issues || auth !== 'Bearer stateless-' + fake.issues) return send(401, {})
+        if (fake.rejectCalls.length) return send(fake.rejectCalls.shift()!, {})
+      } else if (auth !== 'Bearer ' + account) return send(401, { error: 'bad_token' })
       const body = raw ? JSON.parse(raw) : {}
-      if (!isLine && (raw.includes(secret) || raw.includes(access))) throw Error('Credential leak')
+      if (!isLine && (raw.includes(secret) || raw.includes(access) || raw.includes('stateless-'))) throw Error('Credential leak')
       if (route === 'POST /api/line/connections') {
         if (Object.keys(body).join() !== 'publicKey' || Buffer.from(body.publicKey, 'base64').length !== 65)
           throw Error('Invalid connection')

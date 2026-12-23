@@ -52,7 +52,7 @@ export function cloudFake(origin: () => string) {
         accountsCreated++
         return send(201, { token, ...account() })
       }
-      if (route.includes(' /api/line/') || route.includes(' /v2/bot/') ||
+      if (route === 'POST /oauth2/v3/token' || route.includes(' /api/line/') || route.includes(' /v2/bot/') ||
           (route === 'POST /api/work' && raw.includes('<quoted-conversation>')))
         return line.handle(origin(), route, authorization, raw, send)
       if (authorization !== `Bearer ${token}`) return send(401, { error: 'bad_token' })

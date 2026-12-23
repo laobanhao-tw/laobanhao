@@ -1,12 +1,13 @@
 import { createHmac, webcrypto } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { cloudClient } from '../../src/main/cloud'
 import { automaticAllowed, customerDraft, holdingAllowed, lineBase, lineClient, linksAllowed, remember, responder, routeFor, unseal, verified } from '../../src/main/line'
 import * as engines from '../../src/main/engines'
 import type { OfficeView } from '../../src/shared/model'
-import { access, answer, fakeLine, refund, routine, seal, secret } from '../lineFake'
+import { pack } from '../cloudFake'
+import { access, channelId, answer, fakeLine, refund, routine, seal, secret } from '../lineFake'
 
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers() })
 
@@ -38,7 +39,7 @@ it.each([[49, 'reply'], [50, 'push'], [51, 'push']] as const)('chooses the right
   expect(routeFor(100, 100 + sec * 1000)).toBe(expected)
 })
 const good = { timestamp: 1, now: 49001, check: '常見問題', text: answer, message: routine, links: ['https://shop.tw/'],
-  customerCount: 7, total: 299 }
+  customerCount: 7, total: 299, cap: 300 }
 it('allows a checked, timely FAQ at the daily boundaries', () => {
   expect(automaticAllowed(good)).toBe(true)
   expect(automaticAllowed({ ...good, text: '字'.repeat(500) })).toBe(true)
@@ -116,6 +117,11 @@ function setup(offset?: number) {
   const request: typeof fetch = async (url, init) => {
     const route = init!.method + ' ' + String(url).slice(base.length)
     if (route === 'POST /api/accounts') return Response.json({ token: account, freeLeftToday: 3, freeDailyLimit: 3, points: 0, packs: [] })
+    if (route === 'POST /oauth2/v3/token') {
+      expect(init!.redirect).toBe('error')
+      expect(new Headers(init!.headers).get('content-type')).toBe('application/x-www-form-urlencoded')
+      expect(init!.signal).toBeInstanceOf(AbortSignal)
+    }
     let result!: Response
     fake.handle(base, route, new Headers(init!.headers).get('Authorization')!, String(init!.body ?? ''), (status, body) => {
       result = status === 204 ? new Response(null, { status }) : Response.json(body, { status })
@@ -144,7 +150,7 @@ it('connects, persists, verifies batches, limits holdings, pauses, sends and rem
   let client = first
   try {
     fake.active = false
-    expect(await client.action({ type: 'connect', token: access, secret, automatic: true, website: 'https://shop.tw' })).toBe('lineOff')
+    expect(await client.action({ type: 'connect', channelId, secret, automatic: true, website: 'https://shop.tw' })).toBe('lineOff')
     fake.active = true
     expect(await client.action({ type: 'retry' })).toBeUndefined()
     expect(client.view()?.links).toEqual(['https://shop.tw', 'https://line.me/R/ti/p/@haru'])
@@ -195,7 +201,7 @@ it('connects, persists, verifies batches, limits holdings, pauses, sends and rem
     expect(client.view()).toBeUndefined()
     fake.deleted = false
     fake.rejectClear = true
-    expect(await client.action({ type: 'connect', token: access, secret, automatic: false, website: '' })).toBeUndefined()
+    expect(await client.action({ type: 'connect', channelId, secret, automatic: false, website: '' })).toBeUndefined()
     expect(client.view()?.sent).toHaveLength(4)
     fake.enqueue([{ id: '7', text: routine }])
     await poll()
@@ -222,7 +228,7 @@ it('connects, persists, verifies batches, limits holdings, pauses, sends and rem
   } finally { client.stop(); rmSync(dir, { recursive: true, force: true }) }
 })
 
-const connect = { type: 'connect', token: access, secret, automatic: true, website: '' } as const
+const connect = { type: 'connect', channelId, secret, automatic: true, website: '' } as const
 
 it('reserves parallel drafts per customer, counts failures, reloads and resets at Taipei midnight', async () => {
   const { fake, dir, data, cloud, poll, restart, client: first } = setup()
@@ -363,4 +369,87 @@ it('keeps payment notices out of automatic replies and later prompts, and drafts
     expect(live.view()?.items[0]).toMatchObject({ id, draft: receipt, replyUntil: 0 })
     expect(fake.sent).toHaveLength(2)
   } finally { live.stop(); rmSync(dir, { recursive: true, force: true }) }
+})
+
+it('validates credentials and setup options before issuing a token', async () => {
+  const { client, dir, fake } = setup()
+  try {
+    for (const change of [{ channelId: '1234' }, { channelId: '1'.repeat(21) }, { channelId: 'a12345' },
+      { secret: 'a'.repeat(31) }, { secret: 'x'.repeat(32) }, { secret: secret + '0' }, { website: 'https://me@shop.tw' }])
+      expect(await client.action({ ...connect, ...change })).toBe('lineInvalid')
+    expect(await client.action({ ...connect, channelId: '12345' })).toBe('lineReconnect')
+    expect(await client.action({ ...connect, secret: 'A'.repeat(32) })).toBe('lineReconnect')
+    expect(fake.issues).toBe(0)
+    expect(existsSync(join(dir, 'line.bin'))).toBe(false)
+  } finally { client.stop(); rmSync(dir, { recursive: true, force: true }) }
+})
+
+it('reconnects with a stateless token and restores only history from an old archive', async () => {
+  const { client, dir, fake } = setup()
+  try {
+    const archive = join(dir, 'line-' + Buffer.from('Ubot').toString('hex') + '.bin')
+    const history = { items: [], sent: [], chats: [], seen: ['previous'] }
+    writeFileSync(archive, Buffer.from(JSON.stringify({ ...history, channelId: '11111', token: 'old', secret: 'old' })).reverse())
+    expect(await client.action(connect)).toBeUndefined()
+    const saved = JSON.parse(readFileSync(join(dir, 'line.bin')).reverse().toString())
+    expect(saved).toMatchObject({ ...history, channelId, secret, active: true })
+    expect(saved).not.toHaveProperty('token')
+    expect(fake.issues).toBe(1)
+    expect(fake.legacyCalls).toBe(0)
+  } finally { client.stop(); rmSync(dir, { recursive: true, force: true }) }
+})
+
+it('shares short-lived tokens until two minutes remain and still loads a legacy connection', async () => {
+  const { client: first, dir, fake, restart } = setup()
+  let client = first
+  try {
+    expect(await client.action({ ...connect, channelId: ' ' + channelId, secret: secret + ' ' })).toBeUndefined()
+    const file = join(dir, 'line.bin')
+    const saved = JSON.parse(readFileSync(file).reverse().toString())
+    expect(saved).toMatchObject({ channelId, secret })
+    expect(JSON.stringify(saved)).not.toMatch(/token|stateless-/i)
+    vi.setSystemTime(Date.now() + 779999)
+    expect(await client.action({ type: 'quota' })).toBeUndefined()
+    expect(fake.issues).toBe(1)
+    vi.setSystemTime(Date.now() + 1)
+    expect(await client.action({ type: 'quota' })).toBeUndefined()
+    expect(fake.issues).toBe(2)
+    expect(fake.legacyCalls).toBe(0)
+    delete saved.channelId
+    saved.token = access
+    writeFileSync(file, Buffer.from(JSON.stringify(saved)).reverse())
+    client = restart()
+    expect(await client.action({ type: 'quota' })).toBeUndefined()
+    expect(fake.issues).toBe(2)
+    expect(fake.legacyCalls).toBeGreaterThan(0)
+  } finally { client.stop(); rmSync(dir, { recursive: true, force: true }) }
+})
+
+it.each([[401], [403], [401, 401]])('retries an API rejection once (%i)', async (...statuses) => {
+  const { client, fake, dir } = setup()
+  try {
+    fake.rejectCalls.push(...statuses)
+    expect(await client.action(connect)).toBe(statuses.length === 1 ? undefined : 'lineReconnect')
+    expect(fake.issues).toBe(2)
+  } finally { client.stop(); rmSync(dir, { recursive: true, force: true }) }
+})
+
+it('keeps drafting and acknowledging after 50 answers and raises the cap with a pack', async () => {
+  const { client, data, fake, dir, poll } = setup()
+  vi.setSystemTime(new Date('2026-12-23T04:00:00Z'))
+  try {
+    expect(await client.action(connect)).toBeUndefined()
+    fake.enqueue([{ id: 'refund', text: refund }, ...Array.from({ length: 51 }, (_, i) =>
+      ({ id: String(i), user: 'U' + i, text: routine }))])
+    await poll()
+    expect(client.view()).toMatchObject({ cap: 50, today: 50 })
+    expect(fake.sent.filter(m => m.text === answer)).toHaveLength(50)
+    expect(fake.sent.filter(m => m.text === client.view()!.holding)).toHaveLength(2)
+    expect(client.view()!.items).toContainEqual(expect.objectContaining({ draft: answer, status: 'new', replyUntil: 0 }))
+    data.cloud = { packs: [pack], packError: false }
+    fake.enqueue([{ id: 'extra', text: routine, user: 'extra' }])
+    await poll()
+    expect(client.view()).toMatchObject({ cap: 300, today: 51 })
+    expect(fake.sent.at(-1)?.text).toBe(answer)
+  } finally { client.stop(); rmSync(dir, { recursive: true, force: true }) }
 })

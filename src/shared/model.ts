@@ -114,10 +114,11 @@ export type LineSent = {
 }
 export type LineView = LineSettings & {
   name: string; basicId: string; active: boolean; paused: boolean; dropped: number
-  left?: number | null; issue?: LineIssue; items: LineItem[]; sent: LineSent[]; today: number
+  left?: number | null; issue?: LineIssue; items: LineItem[]; sent: LineSent[]; today: number; cap: number
 }
 export type LineAction =
-  | { type: 'connect'; secret: string; token: string; automatic: boolean; website: string }
+  | { type: 'connect'; channelId: string; secret: string; automatic: boolean; website: string }
+  | { type: 'setup'; automatic: boolean; website: string }
   | { type: 'retry' | 'disconnect' | 'quota' }
   | { type: 'settings'; settings: LineSettings }
   | { type: 'pause'; paused: boolean }

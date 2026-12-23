@@ -25,10 +25,8 @@ export function readRows(limit: number) {
   return result
 }
 
-export function openBank(address: string, test: boolean, lang: Language, preview: (rows: DepositRow[]) => void) {
-  const first = bankUrl(address, test)
-  if (!first) throw Error('Invalid address')
-  const isolated = session.fromPartition('bank-' + randomUUID(), { cache: false })
+export function isolatedWindow(partition: string, barHeight: number) {
+  const isolated = session.fromPartition(partition + '-' + randomUUID(), { cache: false })
   isolated.setPermissionRequestHandler((_wc, _name, done) => done(false))
   isolated.setPermissionCheckHandler(() => false)
   isolated.setDevicePermissionHandler(() => false)
@@ -43,7 +41,7 @@ export function openBank(address: string, test: boolean, lang: Language, preview
   const page = view.webContents
   function resize() {
     const [width, height] = win.getContentSize()
-    view.setBounds({ x: 0, y: 80, width, height: height - 80 })
+    view.setBounds({ x: 0, y: barHeight, width, height: height - barHeight })
   }
   resize()
   win.on('resize', resize)
@@ -52,6 +50,13 @@ export function openBank(address: string, test: boolean, lang: Language, preview
     void isolated.closeAllConnections().catch(() => {})
     void isolated.clearData().catch(() => {})
   })
+  return { win, page }
+}
+
+export function openBank(address: string, test: boolean, lang: Language, preview: (rows: DepositRow[]) => void) {
+  const first = bankUrl(address, test)
+  if (!first) throw Error('Invalid address')
+  const { win, page } = isolatedWindow('bank', 80)
   const allowed = (url: string) => bankUrl(url, test)?.site === first.site
   let host = first.url.hostname
   let reading = false

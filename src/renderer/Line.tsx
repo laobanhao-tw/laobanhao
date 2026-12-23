@@ -36,32 +36,26 @@ export function LineSettings({ close }: { close: () => void }) {
   const { busy, error, run } = useLineAction()
   const [automatic, choose] = useState(line?.automatic ?? true)
   const [secret, setSecret] = useState('')
-  const [token, setToken] = useState('')
+  const [channelId, setChannelId] = useState('')
+  const [manual, showManual] = useState(false)
   const [website, setWebsite] = useState('')
   const [holding, setHolding] = useState(line?.holding ?? t('lineDefault'))
   const [links, setLinks] = useState(line?.links.join('\n') ?? '')
   const [saved, mark] = useState(false)
   useEffect(() => {
     if (line) {
-      setSecret(''); setToken('')
+      setSecret(''); setChannelId(''); choose(line.automatic)
       setLinks(line.links.join('\n')); setHolding(line.holding)
     }
   }, [line?.basicId])
   const issue = error ?? line?.issue
+  const invalid = manual && ((!/^\d{5,20}$/.test(channelId.trim()) && !!channelId.trim()) ||
+    (!/^[0-9a-f]{32}$/i.test(secret.trim()) && !!secret.trim()))
   return <Modal title={t('lineConnect')} close={close} wide>
     <div className="line-setup">
-      {!line ? <ol>
-        <li><div><p>{t('lineStep1', tab)}</p><Help /></div></li>
-        <li><div><p>{t('lineStep2', tab)}</p><Help console /></div></li>
-        <li><p>{t('lineStep3')}</p></li>
-      </ol> : <div className="row">
+      {line && <div className="row">
         <strong>{line.name} · {line.basicId}</strong>
         {line.dropped > 0 && <small>{t('lineDropped', { count: line.dropped })}</small>}
-      </div>}
-      {!line && <div className="line-fields">
-        <label>Channel secret<input type="password" autoComplete="off" value={secret} onChange={e => setSecret(e.target.value)} /></label>
-        <label>Channel access token (long-lived)<input type="password" autoComplete="off" value={token} onChange={e => setToken(e.target.value)} /></label>
-        <label>{t('lineWebsite')}<input type="url" placeholder="https://" value={website} onChange={e => setWebsite(e.target.value)} /></label>
       </div>}
       {line && !line.active && !busy && <div className="line-step"><p role="alert">{t('lineOff', tab)}</p><Help console /></div>}
       <div className="line-modes">
@@ -72,7 +66,29 @@ export function LineSettings({ close }: { close: () => void }) {
           <p>{t(value ? 'lineAutoHelp' : 'lineManualHelp')}</p>
         </div>)}
       </div>
-      {automatic && <div className="line-step"><p>{t('lineDouble')}</p><Help /></div>}
+      {!line && <>
+        <label>{t('lineWebsite')}<input type="url" placeholder="https://" value={website} onChange={e => setWebsite(e.target.value)} /></label>
+        <div className="line-step">
+          <p>{t('lineSetupHelp')}</p>
+          <button className="primary" disabled={busy} onClick={() =>
+            run({ type: 'setup', automatic, website: website.trim() })}>{t('lineSetup')}</button>
+        </div>
+        <div><button className="plain" aria-expanded={manual} disabled={busy} onClick={() => showManual(!manual)}>
+          {t('lineManualSetup')}
+        </button></div>
+        {manual && <>
+          <ol>
+            <li><div><p>{t('lineStep1', tab)}</p><Help /></div></li>
+            <li><p>{t('lineStep2')}</p></li>
+            <li><p>{t('lineStep3')}</p></li>
+          </ol>
+          <div className="line-fields">
+            <label>Channel ID<input inputMode="numeric" autoComplete="off" value={channelId} onChange={e => setChannelId(e.target.value)} /></label>
+            <label>Channel secret<input type="password" autoComplete="off" value={secret} onChange={e => setSecret(e.target.value)} /></label>
+          </div>
+        </>}
+      </>}
+      {automatic && (manual || (line && !line.automatic)) && <div className="line-step"><p>{t('lineDouble')}</p><Help /></div>}
       {line && <div className="line-fields">
         <label>{t('lineHold')}<textarea rows={3} maxLength={500} value={holding} onChange={e => { setHolding(e.target.value); mark(false) }} /></label>
         <label>{t('lineLinks')}<textarea rows={3} value={links} onChange={e => { setLinks(e.target.value); mark(false) }} /></label>
@@ -81,13 +97,13 @@ export function LineSettings({ close }: { close: () => void }) {
       <p>{t('lineAI')}</p>
       <p>{t('lineOpen')}</p>
     </div>
-    <footer className="line-footer">
+    {(line || manual || issue) && <footer className="line-footer">
       {line && <button disabled={busy} onClick={async () => {
         if (await run({ type: 'disconnect' })) close()
       }}>{t('lineDisconnect')}</button>}
-      {issue && issue !== 'lineOff' ? <p role="alert">{t(issue, tab)}</p> : saved && <p role="status">{t('lineSaved')}</p>}
-      {!line ? <button className="primary" disabled={busy || !secret.trim() || !token.trim()} onClick={() =>
-        run({ type: 'connect', secret, token, website: website.trim(), automatic })}>{t(busy ? 'lineWorking' : 'lineStart')}</button>
+      {invalid && !line ? <p role="alert">{t('lineCredentials')}</p> : issue && issue !== 'lineOff' ? <p role="alert">{t(issue, tab)}</p> : saved && <p role="status">{t('lineSaved')}</p>}
+      {!line ? manual && <button className="primary" disabled={busy || invalid || !secret.trim() || !channelId.trim()} onClick={() =>
+        run({ type: 'connect', channelId, secret, website: website.trim(), automatic })}>{t(busy ? 'lineWorking' : 'lineStart')}</button>
         : <button className="primary" disabled={busy} onClick={async () => {
           mark(false)
           if (!await run({ type: 'settings', settings: { automatic, holding: holding.trim(),
@@ -95,7 +111,7 @@ export function LineSettings({ close }: { close: () => void }) {
           if (!line.active) await run({ type: 'retry' })
           else mark(true)
         }}>{t(line.active ? 'save' : 'lineRetry')}</button>}
-    </footer>
+    </footer>}
   </Modal>
 }
 
