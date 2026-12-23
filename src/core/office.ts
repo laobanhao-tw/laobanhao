@@ -56,7 +56,7 @@ function validDesk(desk: { x: number; y: number }) {
 function validFailure(value?: Task['failure']) {
   return value === undefined || (value && engines.includes(value.engine) && [
     'engineMissing', 'engineSignIn', 'engineProvider', 'engineTimeout', 'engineEmpty', 'engineKey', 'unchanged',
-    'paidOnly', 'allowanceAccount', 'allowanceGlobal', 'cloudBusy', 'cloudNetwork', 'tooLong', 'badCode', 'redeemSlow',
+    'paidOnly', 'allowanceAccount', 'allowanceGlobal', 'cloudBusy', 'cloudNetwork', 'tooLong', 'badCode', 'redeemSlow', 'accountSlow',
   ].includes(value.kind))
 }
 

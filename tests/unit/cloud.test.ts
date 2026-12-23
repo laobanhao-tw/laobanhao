@@ -104,11 +104,24 @@ it('handles account throttling, timeout, offline and oversized input', async () 
   const request = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ error: 'slow_down' }, { status: 429 }))
     .mockRejectedValueOnce(new DOMException('', 'TimeoutError')).mockRejectedValueOnce(new Error('offline'))
   const client = cloudClient(base, root, storage, request)
-  await expect(client.account()).rejects.toMatchObject({ kind: 'cloudBusy' })
+  await expect(client.account()).rejects.toMatchObject({ kind: 'accountSlow' })
   await expect(client.work('draft')).rejects.toMatchObject({ kind: 'cloudBusy' })
   await expect(client.work('draft')).rejects.toMatchObject({ kind: 'cloudNetwork' })
   await expect(client.work('a'.repeat(24001))).rejects.toMatchObject({ kind: 'tooLong' })
   expect(request).toHaveBeenCalledTimes(3)
+})
+
+it('distinguishes account creation throttling from work throttling', async () => {
+  const request = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ error: 'slow_down' }, { status: 429 }))
+    .mockResolvedValueOnce(Response.json({ error: 'slow_down' }, { status: 429 }))
+    .mockResolvedValueOnce(Response.json({ token, ...account }, { status: 201 }))
+    .mockResolvedValueOnce(Response.json({ error: 'slow_down' }, { status: 429 }))
+  const client = cloudClient(base, root, storage, request)
+  await expect(client.account()).rejects.toMatchObject({ kind: 'accountSlow' })
+  // Work that first has to open an account reports the account limit, the real cause.
+  await expect(client.work('draft')).rejects.toMatchObject({ kind: 'accountSlow' })
+  await expect(client.work('draft')).rejects.toMatchObject({ kind: 'cloudBusy' })
 })
 
 it('redeems a code, reads the updated balance and distinguishes bad codes from rate limits', async () => {

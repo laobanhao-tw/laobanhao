@@ -77,7 +77,7 @@ export type Status = 'working' | 'done' | 'problem'
 export type Failure = {
   engine: Engine
   kind: 'engineMissing' | 'engineSignIn' | 'engineProvider' | 'engineTimeout' | 'engineEmpty' | 'engineKey' | 'unchanged'
-    | 'paidOnly' | 'allowanceAccount' | 'allowanceGlobal' | 'cloudBusy' | 'cloudNetwork' | 'tooLong' | 'badCode' | 'redeemSlow'
+    | 'paidOnly' | 'allowanceAccount' | 'allowanceGlobal' | 'cloudBusy' | 'cloudNetwork' | 'tooLong' | 'badCode' | 'redeemSlow' | 'accountSlow'
 }
 export type Step = {
   memberId: string

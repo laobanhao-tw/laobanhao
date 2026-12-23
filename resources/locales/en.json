@@ -383,6 +383,7 @@
   "tooLong": "This task is too long. Split it into smaller tasks.",
   "badCode": "This code is incorrect or has already been used.",
   "redeemSlow": "Too many attempts. Try again tomorrow.",
+  "accountSlow": "This network has opened too many new accounts today. Try again tomorrow, or switch to another network such as a phone hotspot.",
   "pointsPacks": "Points and packs",
   "freeLeft": "Free replies left today",
   "points": "Points balance",

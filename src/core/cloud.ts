@@ -74,6 +74,7 @@ export function connect(base: string, storage: Tokens, request = fetch) {
         throw new EngineError(data.reason === 'global' ? 'allowanceGlobal' : 'allowanceAccount')
       if (data.error === 'bad_code') throw new EngineError('badCode')
       if (data.error === 'slow_down' && path === 'redeem') throw new EngineError('redeemSlow')
+      if (data.error === 'slow_down' && path === 'accounts') throw new EngineError('accountSlow')
       if (data.error === 'slow_down' || data.error === 'busy') throw new EngineError('cloudBusy')
       if (data.error === 'too_long') throw new EngineError('tooLong')
       throw new EngineError('engineProvider')
