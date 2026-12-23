@@ -117,6 +117,8 @@
 
 進入辦公室後，「第一天」共有三步。先填店家資料，再交代第一件事，最後看草稿並請夥伴修改。
 
+設定時可以選自己的使用類型，從小店、電商、餐飲到接案、行銷、自媒體、產品設計和網頁與品牌都有。行業擴充包共 20 種，每包有五位夥伴和十幾件現成工作，這一版新增行銷包、自媒體包、產品設計包和網頁品牌包。完整清單在[擴充包頁面](https://laobanhao.pages.dev/packs/)。
+
 ![辦公室的「第一天」引導從填店家資料開始](docs/screenshots/first-day.png)
 
 ![夥伴表單先選部門，再從下方清單選職位](docs/screenshots/teammate-form.png)
@@ -269,6 +271,8 @@ Open **Assets** on the release page to find the installer. The installers are un
 - **Windows**  Open the `.exe` and follow the installer. If Windows shows a warning, check the file under **More info** before choosing **Run anyway**.
 
 Choose English and keep Demo selected to try sample drafts without an account. Use Settings to change the default AI for new hires or click a desk to change an existing teammate. Claude Code, Codex and experimental Antigravity require separate setup. DeepSeek uses an encrypted key. External providers receive your business details and tasks and may charge fees.
+
+Setup asks what kind of work you do, from shops, online selling and food to freelancing, marketing, content creation, product design, and websites and branding. There are 20 industry packs, each with five teammates and a dozen ready-made jobs. This version adds the Marketing, Creator, Product design, and Website and brand packs. The full list is on the [packs page](https://laobanhao.pages.dev/packs/).
 
 The local `office.json` file contains readable business data and drafts. Released under the [MIT License](LICENSE).
 

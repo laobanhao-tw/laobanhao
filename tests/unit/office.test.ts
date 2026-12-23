@@ -5,7 +5,7 @@ import { canPlace, firstFree, floorSize, free, visitPath } from '../../src/core/
 import { features, freshSeed, Person } from '../../src/renderer/look/Person'
 import { departments, isDepartment } from '../../src/shared/departments'
 import { channelLabel } from '../../src/shared/i18n'
-import { engines, freeSeats, furnishings, kinds, migrateBusinessKind, seatLimit, shirts, type Member, type Office, type Task } from '../../src/shared/model'
+import { engines, freeSeats, furnishings, kindGroups, kinds, migrateBusinessKind, seatLimit, shirts, type Member, type Office, type Task } from '../../src/shared/model'
 import { customInstructions, role, roles, suggested, validateRole } from '../../src/shared/roles'
 import { EngineError } from '../../src/main/engines'
 import { demoPlan, getPlan, parsePlan, perform } from '../../src/core/tasks'
@@ -142,7 +142,8 @@ it('names all business kinds, furnishings and setup actions in both languages', 
     for (const id of suggested[kind]) expect(role(id).id).not.toBe('assistant')
   }
   for (const locale of [en, zh]) {
-    for (const key of [...kinds, ...furnishings]) expect(locale[key].trim()).toBeTruthy()
+    for (const key of [...kindGroups.map(([group]) => group), ...kinds, ...furnishings])
+      expect(locale[key].trim()).toBeTruthy()
     for (const id of engines) {
       if (id === 'demo' || id === 'builtin') continue
       expect(locale[`open_${id}`].trim()).toBeTruthy()
@@ -150,6 +151,16 @@ it('names all business kinds, furnishings and setup actions in both languages', 
     }
     expect(Object.values(locale).join(' ')).not.toMatch(/終端機|命令列|\b(terminal|CLI|PATH|API)\b/i)
   }
+})
+it('lists marketing, content and design as the fourth group with bilingual labels', () => {
+  expect(kindGroups).toHaveLength(4)
+  expect(kindGroups[3]).toEqual(['marketingAndCreative', ['marketing', 'creator', 'productdesign', 'webbrand']])
+  expect([zh.marketingAndCreative, en.marketingAndCreative]).toEqual(['行銷、創作與設計', 'Marketing, content and design'])
+  expect([zh.marketing, en.marketing]).toEqual(['行銷', 'Marketing'])
+  expect([zh.creator, en.creator]).toEqual(['自媒體（YouTube、Podcast、社群）', 'Creators (YouTube, podcast, social)'])
+  expect([zh.productdesign, en.productdesign]).toEqual(['產品設計', 'Product design'])
+  expect([zh.webbrand, en.webbrand]).toEqual(['網頁與品牌', 'Websites and branding'])
+  expect([zh.freelance, en.freelance]).toEqual(['接案工作者', 'Freelancers'])
 })
 it('migrates saved online and Shopee offices to e-commerce and preserves current kinds', () => {
   expect(kinds).not.toContain('online')

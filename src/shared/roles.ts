@@ -112,4 +112,8 @@ export const suggested: Record<Profile['businessKind'], string[]> = {
   startup: ['planner', 'brand', 'books'],
   personal: ['secretary', 'planner', 'it'],
   other: ['marketing', 'admin', 'line'],
+  marketing: ['marketing', 'ads', 'visual'],
+  creator: ['social', 'seo', 'visual'],
+  productdesign: ['layout', 'visual', 'proposal'],
+  webbrand: ['brand', 'web', 'seo'],
 }

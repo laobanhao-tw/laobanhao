@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { cloudClient } from '../../src/main/cloud'
 import { allowedHelpPage, runEngine } from '../../src/main/engines'
 import { packStore, validatePack, validTemplate } from '../../src/main/packs'
-import { role } from '../../src/shared/roles'
+import { role, suggested } from '../../src/shared/roles'
 import { cloudUrl, siteUrl } from '../../src/shared/cloud'
 import { helpPages } from '../../src/shared/model'
 import templates from '../../resources/templates.json'
@@ -164,6 +164,12 @@ it('validates six distinct bilingual free jobs and accepts complete packs', () =
   expect(validatePack({ ...pack, templates: [] }).templates).toEqual([])
   expect(role(member.id, [pack])).toEqual(member)
 })
+it.each(['marketing', 'creator', 'productdesign', 'webbrand'] as const)(
+  'accepts a %s pack with its built-in starter team', businessKind => {
+    const candidate = { ...pack, businessKind, suggested: suggested[businessKind] }
+    expect(validatePack(candidate)).toEqual(candidate)
+  },
+)
 it('rejects collisions even for a role with a correct prefix', () => {
   expect(() => validatePack(pack, [member])).toThrow()
   expect(() => validatePack({ ...pack, roles: [role('assistant')] })).toThrow()

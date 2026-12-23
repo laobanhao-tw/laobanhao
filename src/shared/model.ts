@@ -11,6 +11,7 @@ export const kindGroups = [
   ['salesAndFood', ['retail', 'ecommerce', 'groupbuy', 'restaurant', 'streetfood']],
   ['appointmentsAndServices', ['beauty', 'tutoring', 'clinic', 'studio', 'lodging', 'agent', 'freelance', 'services']],
   ['productionAndPersonal', ['factory', 'farm', 'startup', 'personal', 'other']],
+  ['marketingAndCreative', ['marketing', 'creator', 'productdesign', 'webbrand']],
 ] as const
 export const kinds = kindGroups.map(([, options]) => options).flat()
 export function migrateBusinessKind(kind: Profile['businessKind'] | 'shopee' | 'online'): Profile['businessKind'] {

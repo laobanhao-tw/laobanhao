@@ -309,6 +309,44 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
   }
 })
 
+test('sets up a creator office from the business kind picker', async () => {
+  mkdirSync('.cache', { recursive: true })
+  const dir = mkdtempSync(resolve('.cache', 'creator-test-'))
+  let app: ElectronApplication | undefined
+  try {
+    app = await _electron.launch({
+      env: { ...process.env, LAOBANHAO_CLOUD_URL: '' },
+      args: [
+        ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
+        '--user-data-dir=' + dir, resolve('.'),
+      ],
+      timeout: 20000,
+    })
+    const page = await app.firstWindow()
+    const button = (name: string) => page.getByRole('button', { name, exact: true })
+    const next = () => button('下一步').click()
+    await next()
+    await page.getByLabel('你的名字').fill('明美')
+    await next()
+    const picker = page.getByLabel('使用類型')
+    await expect(picker.locator('optgroup')).toHaveCount(4)
+    await picker.selectOption({ label: '自媒體（YouTube、Podcast、社群）' })
+    await page.getByLabel('店名或公司名稱').fill('春日影音')
+    await next()
+    await button('之後再填').click()
+    await next()
+    await next()
+    await button('進入辦公室').click()
+    await expect(page.locator('.desk')).toHaveCount(4)
+    const office = await page.evaluate(() => window.office.read())
+    expect(office.profile?.businessKind).toBe('creator')
+    expect(office.members.map(member => member.roleId)).toEqual(['assistant', 'social', 'seo', 'visual'])
+  } finally {
+    await app?.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('hires a teammate with custom work instructions and reopens the saved form', async () => {
   mkdirSync('.cache', { recursive: true })
   const dir = mkdtempSync(resolve('.cache', 'personal-test-'))
