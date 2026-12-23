@@ -3,7 +3,7 @@
 import { _electron, expect, test, type ElectronApplication } from '@playwright/test'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { resolve } from 'node:path'
@@ -162,19 +162,26 @@ function runModelCli([program, ...args]: string[], prompt: string, timeout: numb
 
 test.skip(process.env.LAOBANHAO_REAL !== '1', 'set LAOBANHAO_REAL=1')
 test('a real shop sets up its team and receives drafts', async () => {
+  const buildTime = statSync('out/main/index.js').mtimeMs
+  for (const root of ['src', 'resources/locales']) {
+    for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {
+      if (entry.isFile() && statSync(resolve(entry.parentPath, entry.name)).mtimeMs > buildTime)
+        throw new Error('The build is older than the sources. Run npm run build first.')
+    }
+  }
   const cli = process.env.LAOBANHAO_REAL_CLI?.trim().split(/\s+/)
   if (cli && !cli[0]) throw new Error('LAOBANHAO_REAL_CLI requires a program')
   const maxPromptBytes = Number(process.env.LAOBANHAO_REAL_MAX_PROMPT_BYTES?.trim() || NaN)
   const resultsPath = cli ? '.cache/real-replies-cli.json' : '.cache/real-replies.json'
-  // ponytail: 47 task calls (30 for the original six, 15 for three more assistant turns, and two single-recipient jobs), plus two revisions.
+  // ponytail: 47 task calls (30 for the original six, 15 for three more assistant turns, and two single-recipient jobs), plus two revisions with one retry each.
   const taskBudget = 47
-  const budget = taskBudget + 2
+  const budget = taskBudget + 4
   const duration = 15 * 60_000
   const deadline = Date.now() + duration
   test.setTimeout(duration + 15_000)
   let calls = 0
   let revising = false
-  const freeDailyLimit = 50
+  const freeDailyLimit = Math.max(50, budget)
   let freeLeftToday = freeDailyLimit
   const account = (): Account => ({ freeLeftToday, freeDailyLimit, points: 0, seats: 3, reading: false, packs: [] })
   const faults: { task: string; draftId?: string; revision?: boolean; fault: string }[] = []
@@ -484,7 +491,9 @@ test('a real shop sets up its team and receives drafts', async () => {
       await revise(withQuestions, { answers })
     }
     const current = (await read()).drafts
-    const selected = current.find(draft => draft.id !== withQuestions?.id) ?? current[0]
+    // The shorten request goes to the longest draft, where there is something to cut.
+    const selected = current.filter(draft => draft.id !== withQuestions?.id)
+      .sort((a, b) => b.body.length - a.body.length)[0] ?? current[0]
     if (selected) await revise(selected, { instruction: '短一點，不要用驚嘆號' })
     await Promise.allSettled(pending)
     expect(faults, `See ${resultsPath} for draft faults`).toEqual([])

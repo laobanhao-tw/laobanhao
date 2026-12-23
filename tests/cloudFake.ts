@@ -43,6 +43,7 @@ export function cloudFake(origin: () => string) {
   let version = 1
   let accountsCreated = 0
   let draftLoop = false
+  let unchangedRevisions = 0
   let pointRefunds = 0
   const charges: string[] = []
   const workPrompts: string[] = []
@@ -116,6 +117,9 @@ export function cloudFake(origin: () => string) {
           if (data.answers) {
             if (data.answers[0]?.a !== '週六' || data.answers[1]?.a !== '市集入口') throw Error('Missing owner answers')
             text = revisedDraft
+          } else if (unchangedRevisions > 0) {
+            unchangedRevisions--
+            text = data.draft
           } else {
             text = data.instruction === '短一點' ? '週六開店。' : '週六見，歡迎來逛逛。'
           }
@@ -164,6 +168,7 @@ export function cloudFake(origin: () => string) {
     get accountsCreated() { return accountsCreated },
     get pointRefunds() { return pointRefunds },
     set draftLoop(value: boolean) { draftLoop = value },
+    set unchangedRevisions(value: number) { unchangedRevisions = value },
     set points(value: number) { points = value },
     set freeLeftToday(value: number) { freeLeftToday = value },
     set version(value: number) { version = value },

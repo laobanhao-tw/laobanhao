@@ -75,7 +75,7 @@ export type Member = Hire & { id: string; isAssistant: boolean; desk: Tile }
 export type Status = 'working' | 'done' | 'problem'
 export type Failure = {
   engine: Engine
-  kind: 'engineMissing' | 'engineSignIn' | 'engineProvider' | 'engineTimeout' | 'engineEmpty' | 'engineKey'
+  kind: 'engineMissing' | 'engineSignIn' | 'engineProvider' | 'engineTimeout' | 'engineEmpty' | 'engineKey' | 'unchanged'
     | 'paidOnly' | 'allowanceAccount' | 'allowanceGlobal' | 'cloudBusy' | 'cloudNetwork' | 'tooLong' | 'badCode' | 'redeemSlow'
 }
 export type Step = {

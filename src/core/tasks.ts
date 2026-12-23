@@ -113,11 +113,11 @@ function memberPrompt(office: OfficeView, member: Member, tail: string) {
 }
 
 export function revisionPrompt(office: OfficeView, member: Member, task: Task | undefined, body: string,
-  guidance: { instruction: string } | { answers: { q: string; a: string }[] }) {
+  guidance: { instruction: string } | { answers: { q: string; a: string }[] }, retry = false) {
   const lang = office.profile!.language
+  const rules = translate(lang, 'revisionRule') + (retry ? '\n' + translate(lang, 'revisionRetryRule') : '')
   return memberPrompt(office, member, [
-    quotedData({ task: task?.text ?? null, attachment: task?.screenshotText, draft: body, ...guidance },
-      translate(lang, 'revisionRule')),
+    quotedData({ task: task?.text ?? null, attachment: task?.screenshotText, draft: body, ...guidance }, rules),
     outputContract(lang),
   ].join('\n'))
 }

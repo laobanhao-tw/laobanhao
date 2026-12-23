@@ -108,10 +108,11 @@ const policyFacts = '網購有 7 天鑑賞期。可在營業時間到店取貨�
 it.each([
   ['zh-TW', ['只排一步', '不拆項分派', '指定多份成品或多個管道'],
     ['不可肯定或暗示有提供', '不照抄問答格式，每項事實只說一次', '資料未用於該商品的類別詞或關鍵字'],
-    '要求縮短時，成品必須比原稿短'],
+    ['老闆親自提出、必須照做的修改要求', '改好的內容必須和原稿不同', '字數至少減少五分之一，先刪掉最不重要的細節']],
   ['en', ['plan exactly one step', 'never assign its items separately', 'names multiple deliverables or channels'],
     ['never confirm or imply that it is offered', 'write each fact once in a natural sentence', 'categories or keywords the sources do not apply to that product'],
-    'the revision must be shorter than the draft'],
+    ['the owner’s own change request and must be carried out', 'The revised text must differ from the draft',
+      'cut at least a fifth of the characters, dropping the least important details first']],
 ] as const)('assembles the round 20 plan, output, and revision rules in %s', async (language, plan, output, revision) => {
   const { office, members, task } = fixture(language)
   const ask = vi.fn().mockResolvedValue('{"draft":"Ready"}')
@@ -120,8 +121,8 @@ it.each([
   expect(plannerRules).toContain(translate(language, 'planRule'))
   for (const rule of plan) expect.soft(plannerRules).toContain(rule)
   for (const rule of output) expect.soft(outputContract(language)).toContain(rule)
-  expect.soft(revisionPrompt(office, members[0], task, 'Draft', { instruction: 'Shorter' })
-    .prompt).toContain(revision)
+  const { prompt } = revisionPrompt(office, members[0], task, 'Draft', { instruction: 'Shorter' })
+  for (const rule of revision) expect.soft(prompt).toContain(rule)
 })
 
 // The three saved drafts answered separate assignments instead of returning the requested list.

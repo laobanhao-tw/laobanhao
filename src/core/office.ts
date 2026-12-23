@@ -55,7 +55,7 @@ function validDesk(desk: { x: number; y: number }) {
 }
 function validFailure(value?: Task['failure']) {
   return value === undefined || (value && engines.includes(value.engine) && [
-    'engineMissing', 'engineSignIn', 'engineProvider', 'engineTimeout', 'engineEmpty', 'engineKey',
+    'engineMissing', 'engineSignIn', 'engineProvider', 'engineTimeout', 'engineEmpty', 'engineKey', 'unchanged',
     'paidOnly', 'allowanceAccount', 'allowanceGlobal', 'cloudBusy', 'cloudNetwork', 'tooLong', 'badCode', 'redeemSlow',
   ].includes(value.kind))
 }
@@ -722,9 +722,20 @@ export function createOffice(host: Host) {
       const current = () => office.drafts.find(d => d.id === id)!
       try {
         const task = office.tasks.find(task => task.id === draft.taskId)
-        const { prompt, omitted } = revisionPrompt(data, member, task, body, guidance)
-        const next = readyDraft(await ask(member, prompt, () => translate(profile.language, 'demoRevision'), profile.usePoints))
-        if (!next.body) throw new EngineError('engineEmpty')
+        const request = async (retry: boolean) => {
+          const { prompt, omitted } = revisionPrompt(data, member, task, body, guidance, retry)
+          const next = readyDraft(await ask(member, prompt, () => translate(profile.language, 'demoRevision'), profile.usePoints))
+          if (!next.body) throw new EngineError('engineEmpty')
+          return { next, omitted }
+        }
+        const normalized = (text: string) => text.trim().replace(/\s+/g, ' ')
+        let result = await request(false)
+        if (normalized(result.next.body) === normalized(body)) {
+          // ponytail: retry an unchanged draft once through the same engine and charging path.
+          result = await request(true)
+          if (normalized(result.next.body) === normalized(body)) throw new EngineError('unchanged')
+        }
+        const { next, omitted } = result
         await persist(() => {
           const draft = current()
           const previous = draft.versions ?? []
@@ -743,6 +754,7 @@ export function createOffice(host: Host) {
           await persist(() => {
             const draft = current()
             draft.revisionFailure = failure(member, error)
+            if (guidance.answers && draft.revisionFailure.kind === 'unchanged') draft.questions = questions
             delete draft.revising
           })()
         } catch (writeError) {

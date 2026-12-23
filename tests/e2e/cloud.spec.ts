@@ -1,4 +1,4 @@
-import { _electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { _electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { once } from 'node:events'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -440,12 +440,15 @@ test('gates free attachments and reads paid pictures and files into business det
   }
 })
 
-test('answer two questions, revise a draft and manage what the teammate remembers', async () => {
+async function withDraftLoop(run: (fixture: {
+  page: Page; card: Locator; mock: ReturnType<typeof cloudFake>; button: (name: string) => Locator
+}) => Promise<void>) {
   let url: string
   const mock = cloudFake(() => url)
   mock.draftLoop = true
   mock.points = 6
   const server = createServer(mock.handle)
+  mkdirSync('.cache', { recursive: true })
   const dir = mkdtempSync(resolve('.cache', 'draft-loop-'))
   let app: ElectronApplication | undefined
   try {
@@ -463,9 +466,6 @@ test('answer two questions, revise a draft and manage what the teammate remember
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 800))
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const button = (name: string) => page.getByRole('button', { name, exact: true })
-    const snap = async (name: string) => {
-      if (screenshots) await page.screenshot({ path: `docs/screenshots/${name}.png`, scale: 'device' })
-    }
     await expect(button('下一步')).toBeVisible()
     await page.evaluate(shirt => window.office.setup({
       ownerName: '明美', businessName: '春日雜貨店', language: 'zh-TW', businessKind: 'retail', defaultEngine: 'builtin',
@@ -476,6 +476,24 @@ test('answer two questions, revise a draft and manage what the teammate remember
     await page.getByLabel('交代工作給助理', { exact: true }).fill(freeJob)
     await button('交給助理').click()
     const card = page.locator('aside .card').filter({ hasText: '小晴' })
+    await expect(card.locator('.snippet')).toHaveText(freeDraft)
+    await run({ page, card, mock, button })
+    expect(mock.errors).toEqual([])
+  } finally {
+    await app?.close()
+    if (server.listening) {
+      server.closeAllConnections()
+      await new Promise<void>(done => server.close(() => done()))
+    }
+    rmSync(dir, { force: true, recursive: true })
+  }
+}
+
+test('answer two questions, revise a draft and manage what the teammate remembers', async () => {
+  await withDraftLoop(async ({ page, card, mock, button }) => {
+    const snap = async (name: string) => {
+      if (screenshots) await page.screenshot({ path: `docs/screenshots/${name}.png`, scale: 'device' })
+    }
     const questions = card.getByRole('region', { name: '需要你回答' })
     await expect(questions).toBeVisible()
     await expect(page.locator('.desk-questions')).toHaveText('? 2')
@@ -523,16 +541,30 @@ test('answer two questions, revise a draft and manage what the teammate remember
     await page.locator('.desk').filter({ hasText: '小晴' }).click()
     await expect(rule).toHaveCount(0)
     expect(mock.charges).toHaveLength(6)
-    expect(mock.errors).toEqual([])
-  } finally {
-    await app?.close()
-    if (server.listening) {
-      server.closeAllConnections()
-      await new Promise<void>(done => server.close(() => done()))
-    }
-    rmSync(dir, { force: true, recursive: true })
-  }
+  })
 })
+
+for (const unchanged of [1, 2]) {
+  test(`handles ${unchanged} unchanged revision ${unchanged === 1 ? 'reply' : 'replies'}`, async () => {
+    await withDraftLoop(async ({ page, card, mock }) => {
+      await expect.poll(() => mock.charges.length).toBe(3)
+      mock.unchangedRevisions = unchanged
+      const readDraft = () => page.evaluate(async () => (await window.office.read()).drafts[0])
+      const before = await readDraft()
+      await card.getByRole('button', { name: '短一點', exact: true }).click()
+      await card.getByRole('button', { name: '請夥伴修改' }).click()
+      if (unchanged === 1) {
+        await expect(card.locator('.snippet')).toHaveText('週六開店。')
+        expect((await readDraft()).versions).toEqual([...(before.versions ?? []), before.body])
+      } else {
+        await expect(card.getByRole('alert')).toHaveText('夥伴這次沒有改動內容。換個說法再試一次，例如「刪掉最後一句」。')
+        await expect(card.locator('.snippet')).toHaveText(freeDraft)
+        expect((await readDraft()).versions).toEqual(before.versions)
+      }
+      expect(mock.charges.slice(3)).toEqual(['point', 'point'])
+    })
+  })
+}
 
 test('keeps a conversation, queues two turns in order, cancels another and sends directly', async () => {
   const mock = cloudFake(() => url)
