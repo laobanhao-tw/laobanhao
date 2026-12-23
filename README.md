@@ -222,7 +222,7 @@ Choose English and keep Demo selected to try sample drafts without an account. U
 
 The local `office.json` file contains readable business data and drafts. Close the app before backing it up. Released under the [MIT License](LICENSE).
 
-### What’s new in 0.5.0
+### What’s new in 0.5
 
 - When hiring, choose a department, then a position. Set aside about three minutes to add hours, prices, payment methods, delivery options and return rules in **Business details**. Teammates use those details in drafts.
 - A teammate may ask up to three short questions before finishing a draft. Pick a revision option or enter your own instruction, then ask the teammate to revise. Use **Previous version** and **Next version** to browse up to five saved earlier versions. Save standing instructions for each teammate under **Remembered preferences**.

@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { financeStore } from '../../src/main/finance'
@@ -12,6 +12,7 @@ const payment = { name: '咖啡豆', amount: 1280, last: '00123', note: '中焙'
 const row = { date: date(), amount: 1280, last: '00123', memo: '匯入' }
 function fixture() {
   vi.useFakeTimers({ now })
+  mkdirSync('.cache', { recursive: true }) // a clean checkout has no .cache folder
   const dir = mkdtempSync(resolve('.cache', 'finance-unit-'))
   dirs.push(dir)
   const file = join(dir, 'finance.bin')
