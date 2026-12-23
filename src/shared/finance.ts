@@ -1,6 +1,6 @@
 import type { DepositRow } from './deposits'
 import type { OfficeView } from './model'
-import { findRole } from './roles'
+import { memberRole } from './roles'
 
 export type Payment = { name: string; amount: number; last: string; note: string; lineId?: string }
 export type Entry = Payment & {
@@ -25,9 +25,13 @@ export type FinanceAction =
   | { type: 'enable'; checks: boolean[] }
   | { type: 'address'; url: string; host: string }
 
+export function hasPaymentWork(data: Ledger) {
+  return !!data.acknowledged || data.entries.some(entry => entry.status === 'waiting' || entry.status === 'possible')
+}
+
 export function bookkeeper(data: OfficeView) {
-  return data.members.find(m => m.roleId === 'books' ||
-    /^(books|bookkeeping|記帳)$/i.test(findRole(m.roleId, data.cloud?.packs)?.channel ?? '')) ??
+  return data.members.find(m => m.id === data.dutyOwners?.payments) ?? data.members.find(m => m.roleId === 'books' ||
+    /^(books|bookkeeping|記帳)$/i.test(memberRole(m, data.cloud?.packs)?.channel ?? '')) ??
     data.members.find(m => m.isAssistant)!
 }
 

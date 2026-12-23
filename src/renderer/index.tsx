@@ -1,10 +1,12 @@
+import { Conversation, FirstDay, submitMessage } from './Conversation'
+import { memberName, questionCount } from '../shared/officeFlow'
 import { BusinessDialog } from './Business'
 import { ReadingDialog } from './Screenshots'
 import { useTaskScreenshots } from './TaskScreenshots'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { createRoot } from 'react-dom/client'
-import { freeSeats, helpPages, remainingSeats, seatLimit, shirts, type OfficeView, type Office, type Failure, type Draft, type Revision, type Member, type Profile } from '../shared/model'
-import { findRole } from '../shared/roles'
+import { freeSeats, helpPages, remainingSeats, seatLimit, shirts, type OfficeView, type Office, type Draft, type Revision, type Member, type Profile } from '../shared/model'
+import { memberRole } from '../shared/roles'
 import { channelLabel } from '../shared/i18n'
 import { DesktopOnly, InstallHelp, ReloadBar, web } from './Phone'
 import { Jobs, Points, Problem } from './Cloud'
@@ -72,6 +74,7 @@ function Settings({ profile, close }: { profile: Profile } & Close) {
   const cloud = useOffice(s => s.data?.cloud)
   const [businessOpen, showBusiness] = useState(false)
   const [lineOpen, showLine] = useState(false)
+  const [notifications, setNotifications] = useState(profile.notifyOnCompletion !== false)
   const [points, prefer] = useState(!!profile.usePoints)
   const [engine, change] = useState(profile.defaultEngine)
   const [lang, language] = useState(profile.language)
@@ -90,6 +93,10 @@ function Settings({ profile, close }: { profile: Profile } & Close) {
       <Languages value={lang} change={language} />
       <h3>{t('defaultEngine')}</h3>
       <Engines value={engine} change={change} ready={ready} settings />
+      {!web && <label className="row notify-setting">
+        <input type="checkbox" checked={notifications} onChange={event => setNotifications(event.target.checked)} />
+        {t('notifyOnCompletion')}
+      </label>}
       <SoftwareUpdate />
       <footer>
         <button onClick={close}>{t('cancel')}</button>
@@ -97,7 +104,7 @@ function Settings({ profile, close }: { profile: Profile } & Close) {
           className="primary"
           disabled={!available}
           onClick={async () => {
-            if (await act(window.office.settings(lang, engine, cloud ? points : undefined))) close()
+            if (await act(window.office.settings(lang, engine, cloud ? points : undefined, web ? undefined : notifications))) close()
           }}
         >
           {t('save')}
@@ -105,9 +112,6 @@ function Settings({ profile, close }: { profile: Profile } & Close) {
       </footer>
     </Modal>
   )
-}
-function failureMessage(failure?: Failure) {
-  return failure ? t(failure.kind, { engine: t(failure.engine) }) : t('taskError')
 }
 function History({ data, close }: { data: Office } & Close) {
   return (
@@ -117,7 +121,7 @@ function History({ data, close }: { data: Office } & Close) {
         <article className="history" key={task.id}>
           <div className="row">
             <time>{new Date(task.createdAt).toLocaleString(data.profile!.language)}</time>
-            <small>{t(task.status)}</small>
+            <small>{t(task.interrupted ? 'interrupted' : task.status)}</small>
           </div>
           <h3>{task.text}</h3>
           {task.screenshotText && <>
@@ -126,10 +130,10 @@ function History({ data, close }: { data: Office } & Close) {
           </>}
           {task.steps.map((step, i) => (
             <section key={i}>
-              <strong>{data.members.find((m) => m.id === step.memberId)?.name}</strong> · {t(step.status)}
+              <strong>{memberName(data, step.memberId)}</strong> · {t(step.status)}
               <p>{step.instruction}</p>
               {step.failure && <Problem failure={step.failure} />}
-              {step.status === 'problem' && <button
+              {!task.interrupted && step.status === 'problem' && <button
                 disabled={data.tasks.some(task => task.status === 'working')}
                 onClick={() => act(window.office.retryStep(task.id, i), 'taskError')}>{t('retryStep')}</button>}
               <div className="body">{step.result}</div>
@@ -140,7 +144,9 @@ function History({ data, close }: { data: Office } & Close) {
               <strong>{t('summary')}</strong> {task.summary}
             </p>
           )}
-          {task.status === 'problem' && !task.steps.some((s) => s.failure) && (
+          {task.interrupted && <button disabled={data.tasks.some(task => task.status === 'working')}
+            onClick={() => act(window.office.redoTask(task.id), 'taskError')}>{t('redoTask')}</button>}
+          {!task.interrupted && task.status === 'problem' && !task.steps.some((s) => s.failure) && (
             <Problem failure={task.failure} />
           )}
         </article>
@@ -179,10 +185,11 @@ function DraftActions({ draft, body, editing, disabled, handled }: {
     </div>
   )
 }
-function DraftCard({ draft, member, visible, showNew }: {
-  draft: Draft; member: Member; visible: boolean; showNew: () => void
+function DraftCard({ draft, member, former, visible, showNew, target }: {
+  draft: Draft; member: Member; former?: boolean; visible: boolean; showNew: () => void; target?: { id: string }
 }) {
   const [open, show] = useState(false)
+  useEffect(() => { if (target?.id === draft.id) show(true) }, [target, draft.id])
   const [back, step] = useState(0)
   const [edited, edit] = useState<string>()
   const [pending, setPending] = useState(false)
@@ -209,7 +216,7 @@ function DraftCard({ draft, member, visible, showNew }: {
         showNew()
         step(0)
         edit(undefined)
-        if (typed && 'instruction' in revision) setOffer({ rule: revision.instruction })
+        if (!former && typed && 'instruction' in revision) setOffer({ rule: revision.instruction })
       }
       return ok
     } catch {
@@ -242,7 +249,7 @@ function DraftCard({ draft, member, visible, showNew }: {
         <Person {...member.look} />
         <div>
           <strong>{title}</strong>
-          {title !== member.name && <small>{member.name}</small>}
+          {(former || title !== member.name) && <small>{former ? t('formerName', { name: member.name }) : member.name}</small>}
         </div>
       </div>
       {!open && questions}
@@ -256,6 +263,7 @@ function DraftCard({ draft, member, visible, showNew }: {
       {draft.status === 'approved' && !busy && <Broadcast draft={draft} />}
     </article>}
     {open && <Modal title={title} close={close} wide>
+      {former && <p>{t('formerName', { name: member.name })}</p>}
       {questions}
       <label>
         {t('draft')}
@@ -264,7 +272,7 @@ function DraftCard({ draft, member, visible, showNew }: {
       {help}
       {changes}
       <DraftActions draft={draft} body={body} editing disabled={disabled} handled={action => {
-        if ((action === 'approved' || action === 'copy') && body.trim() !== stored.trim()) {
+        if (!former && (action === 'approved' || action === 'copy') && body.trim() !== stored.trim()) {
           setOffer({ rule: '', close: action === 'approved' })
           if (action === 'approved') { step(0); edit(undefined) }
         } else if (action !== 'copy') {
@@ -275,17 +283,18 @@ function DraftCard({ draft, member, visible, showNew }: {
     </Modal>}
   </>
 }
-function questionCount(data: Office) {
-  return data.drafts.reduce((count, draft) => count + (draft.questions?.length ?? 0), 0)
-}
 function QuestionCount({ count }: { count: number }) {
   return <b className="count question-count" aria-label={t('openQuestionCount', { count })}>
     <span aria-hidden="true">? </span>{count}
   </b>
 }
-function Inbox({ data }: { data: OfficeView }) {
+function Inbox({ data, target }: { data: OfficeView; target?: { id: string } }) {
   const line = data.line?.active ? data.line : undefined
   const [selected, select] = useState<Draft['status'] | 'lineSent'>('new')
+  useEffect(() => {
+    const draft = data.drafts.find(draft => draft.id === target?.id)
+    if (draft) select(draft.status)
+  }, [target])
   const tab = !line && selected === 'lineSent' ? 'new' : selected
   const waiting = line?.items.filter(i => i.status === 'new').length ?? 0
   const items = line?.items.filter(i => i.status === tab) ?? []
@@ -301,7 +310,7 @@ function Inbox({ data }: { data: OfficeView }) {
   const latest = data.tasks[0]
   const failures = latest?.failure ? [latest.failure] : latest?.steps.flatMap((s) => s.failure ?? []) ?? []
   const visible = data.drafts.filter((d) => d.status === tab)
-  const questions = questionCount(data)
+  const questions = questionCount(data.drafts)
   return (
     <aside>
       {approved > previous && (
@@ -336,10 +345,11 @@ function Inbox({ data }: { data: OfficeView }) {
         ))}
         {sent.map(item => <SentCard key={item.id} item={item} />)}
         {line && items.map(item => <LineCard key={item.id} item={item} line={line} />)}
-        {data.drafts.map((d) => (
-          <DraftCard key={d.id} member={data.members.find((m) => m.id === d.memberId)!} draft={d}
-            visible={d.status === tab} showNew={() => select('new')} />
-        ))}
+        {data.drafts.map(draft => {
+          const member = data.members.find(m => m.id === draft.memberId)
+          return <DraftCard key={draft.id} member={member ?? data.formerMembers!.find(m => m.id === draft.memberId)!}
+            former={!member} draft={draft} target={target} visible={draft.status === tab} showNew={() => select('new')} />
+        })}
         {!visible.length && !items.length && !sent.length && !failures.length && (
           <div className="empty">
             <svg aria-hidden="true" width="104" height="86" viewBox="0 0 104 86">
@@ -392,7 +402,7 @@ function FullOffice({ data, edit, close }: { data: OfficeView; edit: (m: Member)
         <select value={id} onChange={e => select(e.target.value)}>
           {team.map(m => (
             <option key={m.id} value={m.id}>
-              {m.name} · {findRole(m.roleId, data.cloud?.packs)?.name[data.profile!.language] ?? m.roleId}
+              {m.name} · {memberRole(m, data.cloud?.packs)?.name[data.profile!.language] ?? m.roleId}
             </option>
           ))}
         </select>
@@ -413,6 +423,11 @@ function Desktop({ data }: { data: OfficeView }) {
   const software = useOffice(s => s.data?.update)
   const [dismissed, dismiss] = useState<string>()
   const [drafts, showDrafts] = useState(false)
+  const [target, focusDraft] = useState<{ id: string }>()
+  function openDraft(id: string) {
+    if (web) showDrafts(true)
+    focusDraft({ id })
+  }
   const [text, write] = useState('')
   const [submitting, submit] = useState(false)
   const box = useRef<HTMLTextAreaElement>(null)
@@ -423,10 +438,9 @@ function Desktop({ data }: { data: OfficeView }) {
     area.style.height = 'auto'
     area.style.height = area.scrollHeight + 2 + 'px'
   }, [text, drafts])
-  const task = data.tasks[0]
+  const task = data.tasks.find(task => task.status === 'working') ?? data.tasks.find(task => task.status !== 'queued')
   const full = remainingSeats(data.members, cloud?.seats) <= 0
-  const busy = task?.status === 'working'
-  const screenshots = useTaskScreenshots(busy || submitting)
+  const screenshots = useTaskScreenshots(submitting)
   const assistant = data.members.find((m) => m.isAssistant)!
   const close = () => set(undefined)
   return (
@@ -452,31 +466,20 @@ function Desktop({ data }: { data: OfficeView }) {
         <div className="left">
           <Floor members={data.members} furniture={data.furniture} drafts={data.drafts} task={task} edit={set} />
           <section className="composer">
-            {!profile.businessNudgeDismissed && Object.keys(profile.business ?? {}).length < 3 && (
-              <section className="suggestion business-nudge">
-                <p>{t('businessNudge')}</p>
-                <div className="actions">
-                  <button onClick={() => set('business')}>{t('businessFacts')}</button>
-                  <button onClick={() => act(window.office.dismissBusinessNudge())}>{t('dismiss')}</button>
-                </div>
-              </section>
-            )}
-            <div className="row">
+            <div className="row conversation-bar">
               <Person {...assistant.look} />
-              <h3>{t('ask')}</h3>
+              <h3>{t('conversation')}</h3>
               <small>
                 {assistant.name} · {t((assistant.engine ?? profile.defaultEngine) === 'demo' && cloud && !web ? 'play' : assistant.engine ?? profile.defaultEngine)}
               </small>
+              {data.tasks.length > 0 && <button className="link small new-topic"
+                disabled={!data.tasks.some(task => (task.topic ?? 0) === (data.topic ?? 0))}
+                onClick={() => act(window.office.newTopic())}>{t('newTopic')}</button>}
             </div>
-            <div aria-live="polite">
-              {task && (
-                <p className="summary">
-                  {busy ? t('progress') : task.status === 'problem'
-                    ? failureMessage(task.failure ?? task.steps.find((s) => s.failure)?.failure)
-                    : task.summary}
-                </p>
-              )}
-            </div>
+            <FirstDay data={data} business={() => set('business')}
+              fill={value => { write(value); box.current?.focus() }}
+              review={() => { if (data.drafts[0]) openDraft(data.drafts[0].id) }} />
+            <Conversation data={data} openDraft={openDraft} />
             {cloud?.packError && <p role="alert">{t('packError')}</p>}
             <Jobs fill={value => { write(value); box.current?.focus() }} />
             <div className="row compose-input">
@@ -491,10 +494,10 @@ function Desktop({ data }: { data: OfficeView }) {
               />
               <button
                 className="primary"
-                disabled={!text.trim() || busy || submitting || screenshots.pending}
+                disabled={!text.trim() || submitting || screenshots.pending}
                 onClick={async () => {
                   submit(true)
-                  if (await act(window.office.submit(text, screenshots.text || undefined), 'taskError')) {
+                  if (await submitMessage(text, screenshots.text || undefined)) {
                     write('')
                     screenshots.clear()
                   }
@@ -508,13 +511,13 @@ function Desktop({ data }: { data: OfficeView }) {
             {screenshots.controls}
           </section>
         </div>
-        <Inbox data={data} />
+        <Inbox data={data} target={target} />
       </main>
       {web && <nav className="phone-tabs">
         <button aria-pressed={!drafts && panel !== 'settings'} onClick={() => showDrafts(false)}>{t('office')}</button>
         <button aria-pressed={drafts && panel !== 'settings'} onClick={() => showDrafts(true)}>
           {t('phoneDrafts')}
-          {questionCount(data) > 0 ? <QuestionCount count={questionCount(data)} />
+          {questionCount(data.drafts) > 0 ? <QuestionCount count={questionCount(data.drafts)} />
             : <b className="count">{data.drafts.filter(d => d.status === 'new').length}</b>}
         </button>
         <button aria-pressed={panel === 'settings'} onClick={() => set('settings')}>{t('settings')}</button>

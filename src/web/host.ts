@@ -35,6 +35,7 @@ export function browserOffice(storage: Storage, base: string, request = fetch): 
     remove: id => write({ packs: without(id) }),
   })
   const pricing = siteUrl + '/pricing/'
+  // ponytail: the phone host has no desktop notification or badge adapter.
   const { actions, start } = createOffice({
     cloud, store, pricing, online: () => navigator.onLine,
     engines: ['builtin', 'demo'],

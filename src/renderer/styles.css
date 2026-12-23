@@ -1046,7 +1046,6 @@ dialog .x {
 @media (height < 780px) {
   .left:has(.jobs) .wall { height: 54px }
   .jobs { max-height: 52px; scrollbar-width: thin }
-  .left:has(.jobs) .summary { max-height: 50px }
 }
 
 .update-toast {
@@ -1221,8 +1220,6 @@ dialog.wide:has(> .finance, > .finance-table) { width: min(1020px, 94vw); max-he
 
 .business-input { min-width: 0; margin-bottom: 12px }
 .business-input textarea { width: 100%; resize: vertical }
-.composer .business-nudge { margin-bottom: 8px; padding: 8px 12px; border-radius: 12px; background: var(--mint) }
-.business-nudge p { flex: 1 1 18em; margin: 0 }
 .screenshot-tools { margin-top: 6px; min-width: 0 }
 .screenshot-tools p { margin: 4px 0 0 }
 .screenshot-list { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0 }
@@ -1233,9 +1230,6 @@ dialog.wide:has(> .finance, > .finance-table) { width: min(1020px, 94vw); max-he
 .screenshot-list img { width: 48px; height: 36px; object-fit: contain; border-radius: 5px }
 .screenshot-text { white-space: pre-wrap; overflow-wrap: anywhere }
 @media (height < 900px) and (width > 760px) {
-  .composer .business-nudge { margin-bottom: 4px; padding-block: 4px }
-  .composer .business-nudge .actions { margin-block: 0 }
-  .left:has(.move-help) .business-nudge { display: none }
   .composer .screenshot-tools { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; margin-top: 4px }
   .composer .screenshot-tools p { margin: 0; font-size: 13px }
 }
@@ -1265,3 +1259,44 @@ dialog:has(> .reading-plan) { width: min(480px, 92vw); height: fit-content; inse
 .memory-row p, .memory-row input { flex: 1; min-width: 0 }
 .memory-row button, .learned-list button, .draft-questions .actions button { white-space: nowrap }
 .desk-questions { position: absolute; left: 5%; top: 5%; z-index: 4 }
+
+/* ponytail: cap the history panel so the floor and the pinned composer share the short window. */
+.conversation {
+  max-height: clamp(92px, 20vh, 260px);
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  overflow-wrap: anywhere;
+}
+.conversation:empty { display: none }
+.composer .conversation-bar { flex-wrap: wrap }
+.composer .new-topic { margin-inline-start: auto }
+.turn + .turn { margin-top: 12px }
+.turn p { margin: 4px 0; white-space: pre-wrap }
+.owner-message, .reply-message { padding: 6px 10px }
+.owner-message { background: #f5ecda; border-radius: 12px }
+.owner-message .row, .reply-message .row, .first-day .row { flex-wrap: wrap }
+.reply-team { display: grid; gap: 6px; list-style: none; padding: 0; margin: 6px 0 }
+.reply-chip { display: inline-block; font-size: .875em; background: var(--mint); border-radius: 14px; padding: 2px 8px }
+.reply-message .summary { max-height: none }
+.reply-links { gap: 8px }
+.topic-divider { display: flex; align-items: center; gap: 8px; margin: 8px 0; font-size: .875em; color: var(--muted) }
+.topic-divider::before, .topic-divider::after { content: ''; flex: 1; height: 1px; background: var(--line) }
+.first-day { margin: 6px 0; padding: 4px 8px; border-radius: 12px; background: var(--mint); font-size: .9em }
+.first-day .row { gap: 4px 10px }
+.first-day button { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.first-day .first-jobs { flex-wrap: nowrap; padding: 4px 0 }
+.first-jobs button { display: block; flex: 1 1 0 }
+.direct-task { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; margin-bottom: 12px }
+.direct-task label { flex: 1 1 220px; min-width: 0; margin: 0; overflow-wrap: anywhere }
+.direct-task textarea { display: block; resize: vertical }
+.direct-task button, .leave-member { white-space: nowrap }
+.leave-member { margin-inline-end: auto }
+.team .custom-position-fields label { display: block }
+.team .custom-position-fields :is(input, textarea) { width: 100%; height: auto; margin-top: 4px }
+.notify-setting { margin-block: 8px }
+.notify-setting input { width: auto }
+.plate:has(.working, .waiting) { flex-wrap: wrap; justify-content: center; gap: 0 4px }
+.plate small { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.desk .waiting { color: #624319; background: #fff0c9 }

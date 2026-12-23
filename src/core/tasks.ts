@@ -1,7 +1,7 @@
 import { outputContract, parseDraft, readyDraft } from './draftLoop'
-import { memberContext, quotedData } from './business'
+import { memberContext, quotedData, quotedJSON } from './business'
 import { translate, type Key } from '../shared/i18n'
-import { findRole, role, roles } from '../shared/roles'
+import { memberRole, roles } from '../shared/roles'
 import { EngineError } from './engine'
 import type { Draft, Engine, Failure, Member, OfficeView, Task } from '../shared/model'
 
@@ -78,8 +78,8 @@ export function demoPlan(team: Member[], text: string) {
   const peers = team.filter((m) => !m.isAssistant)
   const words = text.toLowerCase().split(/[^a-z]+/)
   const matches = peers.filter(m => {
-    const job = findRole(m.roleId)
-    return (job && text.includes(job.name['zh-TW'])) ||
+    const job = memberRole(m)
+    return (job && (text.includes(job.name['zh-TW']) || !!m.customPosition && text.toLowerCase().includes(job.name.en.toLowerCase()))) ||
       (keywords[m.roleId]?.test(text) ?? words.includes(m.roleId))
   })
   // ponytail: keep the introductory demo to two example drafts unless specific roles were requested.
@@ -96,7 +96,7 @@ export function failure(member: WorkingMember, error: unknown): Failure {
 function context(office: OfficeView, member: Member) {
   const profile = office.profile!
   const lang = profile.language
-  const job = role(member.roleId, office.cloud?.packs)
+  const job = memberRole(member, office.cloud?.packs)!
   return [
     memberContext(office, member),
     lang === 'zh-TW' ? '必須遵守的工作限制：' : 'Required limits for this role:',
@@ -117,38 +117,70 @@ export function revisionPrompt(office: OfficeView, member: Member, task: Task | 
   ].join('\n')
 }
 
+export function earlierConversation(tasks: Task[], task: Task): { owner: string; assistant: string }[] {
+  const index = tasks.findIndex(candidate => candidate.id === task.id)
+  if (index < 0) return []
+  // ponytail: retain at most two earlier messages and summaries, capped at 1,500 encoded characters.
+  const limit = 1500
+  const clip = (text: string, size: number) => text.slice(0, size).replace(/[\ud800-\udbff]$/, '')
+  const turns = tasks.slice(index + 1).filter(previous => (previous.topic ?? 0) === (task.topic ?? 0))
+    .slice(0, 2).reverse().map(previous => ({
+      owner: clip(previous.text, limit), assistant: clip(previous.summary, limit),
+    }))
+  while (quotedJSON(turns).length > limit) {
+    const [entry, field] = turns.flatMap(turn => (['owner', 'assistant'] as const).map(field => [turn, field] as const))
+      .reduce((longest, other) => other[0][other[1]].length > longest[0][longest[1]].length ? other : longest)
+    entry[field] = clip(entry[field], entry[field].length - 1)
+  }
+  return turns
+}
+
 export async function perform(office: OfficeView, task: Task, ask: Ask, save: () => void,
-  addDraft: (draft: Draft) => void = draft => { office.drafts.unshift(draft) }, retryIndex?: number) {
+  addDraft: (draft: Draft) => void = draft => { office.drafts.unshift(draft) }, retryIndex?: number | 'resume') {
   const p = office.profile!
   const lang = p.language
   // ponytail: one example card on the first task, regardless of team size.
   let demoQuestionShown = retryIndex !== undefined || office.tasks.at(-1)?.id !== task.id
   const packs = office.cloud?.packs
-  const team = office.members.filter(m => findRole(m.roleId, packs))
+  const team = office.members.filter(m => memberRole(m, packs))
     .map(m => ({ ...m, engine: m.engine ?? p.defaultEngine }))
   const boss = team.find((m) => m.isAssistant)!
   const t = (key: Key, vars = {}) => translate(lang, key, vars)
-  const request = { ownerRequest: task.text, [t('screenshotContents')]: task.screenshotText }
-  const plan = retryIndex === undefined ? await getPlan(
-    () =>
-      ask(
+  const earlier = earlierConversation(office.tasks, task)
+  const request = { ownerRequest: task.text, [t('screenshotContents')]: task.screenshotText,
+    ...(earlier.length && { [t('earlierConversation')]: earlier }) }
+  let plan: Awaited<ReturnType<typeof getPlan>> | undefined
+  if (retryIndex === undefined && task.directTo) {
+    const recipient = team.find(member => member.id === task.directTo)
+    if (recipient) plan = [{ to: recipient.id, instruction: task.text }]
+    else task.failure = { engine: p.defaultEngine, kind: 'engineProvider' }
+  } else if (retryIndex === undefined) {
+    task.phase = 'planning'
+    save()
+    plan = await getPlan(
+      () => ask(
         boss,
         [
           context(office, boss),
-          JSON.stringify(team.map((m) => ({ id: m.id, role: role(m.roleId, packs).summary[lang] }))),
-          quotedData(request),
+          quotedData({ ...request, team: team.map(m => {
+            const job = memberRole(m, packs)!
+            return { id: m.id, role: job.summary[lang], ...(m.customPosition && { title: job.name[lang] }) }
+          }) }),
           // ponytail: the planner stays within three steps unless the owner explicitly lists more.
           t('planRule'),
           outputContract(lang),
         ].join('\n'),
         () => demoPlan(team, task.text),
       ),
-    team.map((m) => m.id),
-    boss.id,
-    task.text,
-  ).catch((error) => {
-    task.failure = failure(boss, error)
-  }) : undefined
+      team.map(m => m.id),
+      boss.id,
+      task.text,
+    ).catch(error => {
+      task.failure = failure(boss, error)
+      return undefined
+    })
+    delete task.phase
+  }
   if (retryIndex === undefined && !plan) {
     task.status = 'problem'
     return save()
@@ -158,11 +190,19 @@ export async function perform(office: OfficeView, task: Task, ask: Ask, save: ()
     const assignments = Array.isArray(plan) ? plan : [{ to: boss.id, instruction: task.text }]
     task.steps = assignments.map((a) => ({ memberId: a.to, instruction: a.instruction, status: 'idle', result: '' }))
   }
-  const steps = retryIndex === undefined ? task.steps : [task.steps[retryIndex]]
+  const steps = typeof retryIndex === 'number' ? [task.steps[retryIndex]]
+    : task.steps.filter(step => step.status !== 'done')
   for (const step of steps) {
-    const member = team.find((m) => m.id === step.memberId) ?? boss
+    const assigned = team.find(m => m.id === step.memberId)
+    if (!assigned && task.directTo) {
+      step.status = 'problem'
+      step.failure = { engine: p.defaultEngine, kind: 'engineProvider' }
+      save()
+      continue
+    }
+    const member = assigned ?? boss
     step.memberId = member.id
-    const job = role(member.roleId, packs)
+    const job = memberRole(member, packs)!
     step.status = 'working'
     delete step.failure
     save()
@@ -199,9 +239,11 @@ export async function perform(office: OfficeView, task: Task, ask: Ask, save: ()
     save()
   }
   const failed = task.steps.some((s) => s.status !== 'done')
-  if (direct && !failed) {
+  if ((direct || task.directTo) && !failed) {
     task.summary = t('sampleSummary', { total: 1 })
   } else if (!failed) {
+    task.phase = 'summary'
+    save()
     try {
       task.summary = parseDraft(await ask(
         boss,
@@ -213,6 +255,7 @@ export async function perform(office: OfficeView, task: Task, ask: Ask, save: ()
       task.failure = failure(boss, error)
     }
   }
+  delete task.phase
   task.status = failed || !task.summary ? 'problem' : 'done'
   save()
 }

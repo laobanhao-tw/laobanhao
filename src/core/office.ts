@@ -1,7 +1,7 @@
 import { cleanText, learnedText, validateMemory, memberContext, organizeInstruction, parseBusiness, quotedData, validateBusiness } from './business'
 import { screenshotTextLimit } from '../shared/screenshots'
 import { claudeModels, hasModelChoice, validModelName, engines, furnishings, kinds, legacyShirts, migrateBusinessKind, remainingSeats, seatLimit, shirts, type API, type Engine, type Member, type Hire, type Office, type OfficeView, type Task } from '../shared/model'
-import { customInstructions, findRole, role } from '../shared/roles'
+import { customInstructions, customRoleId, memberRole, role, validateCustomPosition } from '../shared/roles'
 import { canPlace, firstFree, floorSize } from './grid'
 import { EngineError, retryBuiltin } from './engine'
 import { failure, perform, revisionPrompt } from './tasks'
@@ -9,6 +9,7 @@ import { readyDraft, validQuestions, versionLimit } from './draftLoop'
 import { memoryLimit, noteLimit } from '../shared/business'
 import { translate } from '../shared/i18n'
 import { freshSeed } from '../shared/wardrobe'
+import { badgeCount, completionNotice, firstDay, heldDuties } from '../shared/officeFlow'
 import type { connect } from './cloud'
 import type { packCache } from './packs'
 
@@ -26,7 +27,8 @@ export interface Host {
   store?: ReturnType<typeof packCache>
   online?(): boolean
   pricing?: string
-  extra?(): Pick<OfficeView, 'line' | 'currentVersion' | 'update'>
+  extra?(): Pick<OfficeView, 'line' | 'currentVersion' | 'update' | 'liveDuties'>
+  desktop?: { focused(): boolean; notify(body: string): void; badge(count: number): void }
 }
 
 function requireValid(condition: unknown): asserts condition {
@@ -36,6 +38,10 @@ function clean(s: string) {
   requireValid(typeof s === 'string' && s.trim())
   return s.trim()
 }
+
+// ponytail: keep the latest 200 conversation turns and at most five waiting jobs.
+const turnLimit = 200
+const queueLimit = 5
 
 export function createOffice(host: Host) {
   const { cloud, store } = host
@@ -60,9 +66,16 @@ export function createOffice(host: Host) {
       seats: cloud?.seats } }
   }
   function notify() {
-    for (const listener of listeners) listener(structuredClone(view()))
+    const data = view()
+    host.desktop?.badge(badgeCount(data))
+    for (const listener of listeners) listener(structuredClone(data))
   }
   function save() {
+    const day = firstDay(office)
+    if (office.profile && day.basics && day.submitted && day.reviewed) {
+      const progress = office.profile.firstDay ??= {}
+      progress.completed = true
+    }
     host.save(JSON.stringify(office))
     notify()
   }
@@ -78,7 +91,10 @@ export function createOffice(host: Host) {
     requireValid(h.model === undefined || (hasModelChoice(engine) && validModelName(h.model) &&
       (engine !== 'claude' || claudeModels.some(model => h.model === model))))
     // A saved teammate can outlive a damaged or temporarily unavailable pack.
-    const job = saved && h.roleId.includes('-') ? findRole(h.roleId, store?.packs) : role(h.roleId, store?.packs)
+    const position = h.customPosition === undefined ? undefined : validateCustomPosition(h.customPosition)
+    requireValid(typeof h.roleId === 'string' && !!position === customRoleId.test(h.roleId))
+    const job = memberRole({ roleId: h.roleId, customPosition: position }, store?.packs)
+    requireValid(job || (saved && h.roleId.includes('-')))
     const range = h.screenshotInstructions
     const instructions = customInstructions(h.instructions, saved || range ? undefined : job?.instructions[profile.language])
     requireValid(range === undefined || (Array.isArray(range) && range.length === 2 &&
@@ -88,6 +104,7 @@ export function createOffice(host: Host) {
     return {
       name: clean(h.name),
       roleId: job?.id ?? clean(h.roleId),
+      ...(position && { customPosition: position }),
       look: { shirt: h.look.shirt, seed: h.look.seed },
       ...(h.engine !== undefined && { engine: h.engine }),
       ...(h.model !== undefined && { model: h.model }),
@@ -131,27 +148,48 @@ export function createOffice(host: Host) {
     data.profile.business = validateBusiness(data.profile.business)
     requireValid(data.profile.businessNudgeDismissed === undefined || typeof data.profile.businessNudgeDismissed === 'boolean')
     data.profile.businessKind = migrateBusinessKind(data.profile.businessKind)
+    const flag = (value: unknown) => value === undefined || typeof value === 'boolean'
+    const topic = (value?: number) => value === undefined || Number.isSafeInteger(value) && value >= 0
+    requireValid(topic(data.topic) && flag(data.profile.notifyOnCompletion))
+    const day = data.profile.firstDay
+    requireValid(day === undefined || (day && typeof day === 'object' && !Array.isArray(day) &&
+      flag(day.submitted) && flag(day.reviewed) && flag(day.dismissed) && flag(day.completed)))
+    const former = data.formerMembers ?? []
+    requireValid(Array.isArray(former) && former.every(m => !m.isAssistant && m.roleId !== 'assistant' && clean(m.id)))
+    const people = [...data.members, ...former]
+    requireValid(new Set(people.map(member => member.id)).size === people.length)
+    const duties = data.dutyOwners
+    requireValid(duties === undefined || (duties && typeof duties === 'object' && !Array.isArray(duties) &&
+      Object.entries(duties).every(([duty, id]) => (duty === 'line' || duty === 'payments') && data.members.some(m => m.id === id))))
+    requireValid(Array.isArray(data.tasks) && data.tasks.filter(t => t.status === 'queued').length <= queueLimit &&
+      data.tasks.every(t => ['queued', 'working', 'done', 'problem'].includes(t.status) &&
+        topic(t.topic) && (t.topic ?? 0) <= (data.topic ?? 0) && flag(t.notified) && flag(t.interrupted) &&
+        (t.directTo === undefined || people.some(m => m.id === t.directTo)) &&
+        (t.originalRecipient === undefined || former.some(m => m.id === t.originalRecipient))))
+
     if (host.engines) {
       requireValid(enabled(data.profile.defaultEngine) && ['zh-TW', 'en'].includes(data.profile.language) &&
         kinds.includes(data.profile.businessKind) && clean(data.profile.ownerName) && clean(data.profile.businessName))
       requireValid(data.members.filter(m => m.isAssistant).length === 1 &&
         data.members.every(m => clean(m.id) && m.isAssistant === (m.roleId === 'assistant') &&
           Number.isSafeInteger(m.desk.x) && Number.isSafeInteger(m.desk.y) && m.desk.x >= 0 && m.desk.y >= 0))
-      requireValid(data.drafts.every(d => data.members.some(m => m.id === d.memberId) &&
+      requireValid(data.drafts.every(d => people.some(m => m.id === d.memberId) &&
         clean(d.body) && clean(d.title) && ['approved', 'new', 'dismissed'].includes(d.status)))
       requireValid(Array.isArray(data.tasks) && data.tasks.every(t => clean(t.text) &&
         typeof t.summary === 'string' && Array.isArray(t.steps) &&
         t.steps.every(s => typeof s.result === 'string' && typeof s.instruction === 'string')))
     }
-    for (const member of data.members) {
+    for (const member of people) {
       const old = legacyShirts.indexOf(member.look.shirt)
       if (old >= 0) member.look.shirt = shirts[old]
-      member.memory = validate(member, data.profile, true).memory
+      const checked = validate(member, data.profile, true)
+      member.memory = checked.memory
+      member.customPosition = checked.customPosition
     }
     for (const draft of data.drafts) {
       if (draft.revising) {
         delete draft.revising
-        const member = data.members.find(member => member.id === draft.memberId)
+        const member = people.find(member => member.id === draft.memberId)
         draft.revisionFailure = { engine: member?.engine ?? data.profile.defaultEngine, kind: 'engineProvider' }
       }
       requireValid(draft.questions === undefined || validQuestions(draft.questions))
@@ -173,10 +211,20 @@ export function createOffice(host: Host) {
     }
     for (const task of data.tasks) {
       if (task.screenshotText !== undefined) task.screenshotText = attachment(task.screenshotText)
-      if (task.status === 'working') task.status = 'problem'
+      delete task.phase
+      if (task.status === 'working') {
+        task.status = 'problem'
+        task.interrupted = true
+      }
       for (const step of task.steps) if (step.status === 'working' || (task.status === 'problem' && step.status === 'idle'))
         step.status = 'problem'
     }
+    if (!data.profile.firstDay) {
+      const day = firstDay(data)
+      data.profile.firstDay = { submitted: day.submitted, reviewed: day.reviewed,
+        completed: day.basics && day.submitted && day.reviewed }
+    }
+    data.tasks = data.tasks.slice(0, turnLimit)
     office = data
     host.save(JSON.stringify(office))
   }
@@ -190,7 +238,7 @@ export function createOffice(host: Host) {
   function lineOffice(): OfficeView {
     const data = officeView()
     if (!data.profile || (!data.profile.business && !data.members.some(m => m.screenshotInstructions || m.memory?.length))) return data
-    return { ...data, members: data.members.map(member => findRole(member.roleId, data.cloud?.packs)
+    return { ...data, members: data.members.map(member => memberRole(member, data.cloud?.packs)
       ? { ...member, instructions: memberContext(data, member) }
       : member) }
   }
@@ -198,18 +246,58 @@ export function createOffice(host: Host) {
     requireValid(/^[0-9a-f-]{36}$/.test(member.id))
     return host.run(member, prompt, demo, cloud && (() => retryBuiltin(() => cloud.work(prompt, usePoints))))
   }
-  function runTask(task: Task, retryIndex?: number) {
+  let running = false
+  function advance() {
+    if (running) return
+    const next = office.tasks.filter(task => task.status === 'queued').at(-1)
+    if (!next) return
+    try {
+      startTask(next)
+    } catch {
+      // Leave the job queued for the next submit or restart if the disk write failed.
+      notify()
+    }
+  }
+  function startTask(task: Task, retryIndex?: number | 'resume') {
+    const previous = { ...task }
+    running = true
+    task.status = 'working'
+    delete task.interrupted
+    delete task.failure
+    try {
+      save()
+    } catch (error) {
+      Object.assign(task, previous)
+      running = false
+      throw error
+    }
     const usePoints = office.profile!.usePoints
     void perform(
       view(), task, (member, prompt, demo) => ask(member, prompt, demo, usePoints), save,
       draft => office.drafts.unshift(draft), retryIndex,
     ).catch(() => {
       task.status = 'problem'
+      delete task.phase
       for (const step of task.steps) if (step.status === 'working' || step.status === 'idle') step.status = 'problem'
       try {
         save()
       } catch {
         notify()
+      }
+    }).finally(() => {
+      running = false
+      try {
+        const desktop = host.desktop
+        const body = desktop && completionNotice(view(), task, desktop.focused())
+        if (body) {
+          task.notified = true
+          try { save() } catch (error) { delete task.notified; throw error }
+          desktop.notify(body)
+        }
+      } catch {
+        // The saved work and queue remain usable if the desktop notification fails.
+      } finally {
+        advance()
       }
     })
   }
@@ -254,6 +342,7 @@ export function createOffice(host: Host) {
       const hires = team.map(h => validate(h, p))
       requireValid(hires[0]?.roleId === 'assistant' && !hires.slice(1).some((h) => h.roleId === 'assistant'))
       office.profile = {
+        firstDay: {},
         ownerName: clean(p.ownerName),
         businessName: clean(p.businessName),
         language: p.language,
@@ -283,12 +372,14 @@ export function createOffice(host: Host) {
       }
       office.furniture = corners(office.members)
     }),
-    settings: persist((language, engine, usePoints) => {
+    settings: persist((language, engine, usePoints, notifyOnCompletion) => {
       requireValid(office.profile && ['en', 'zh-TW'].includes(language) && enabled(engine))
       requireValid(usePoints === undefined || (cloud && typeof usePoints === 'boolean'))
+      requireValid(notifyOnCompletion === undefined || typeof notifyOnCompletion === 'boolean')
       if (office.profile.defaultEngine !== engine)
         for (const member of office.members) if (member.engine === undefined) delete member.model
-      office.profile = { ...office.profile, language, defaultEngine: engine, ...(usePoints !== undefined && { usePoints }) }
+      office.profile = { ...office.profile, language, defaultEngine: engine, ...(usePoints !== undefined && { usePoints }),
+        ...(notifyOnCompletion !== undefined && { notifyOnCompletion }) }
     }),
     member: persist((data, id) => {
       requireValid(office.profile)
@@ -298,11 +389,28 @@ export function createOffice(host: Host) {
         (id === undefined || i !== -1) &&
           (h.roleId === 'assistant') === !!office.members[i]?.isAssistant,
       )
+      requireValid(!h.customPosition || office.members.every(m => m.id === id || m.roleId !== h.roleId))
       if (id === undefined) hire(h)
       else {
         const { desk, isAssistant } = office.members[i]
         office.members[i] = { ...h, id, desk, isAssistant }
       }
+    }),
+    leaveMember: persist((id, replacement) => {
+      const member = office.members.find(m => m.id === id)
+      requireValid(member && !member.isAssistant)
+      const duties = heldDuties(view(), id)
+      requireValid((!duties.length && replacement === undefined) ||
+        (replacement !== id && office.members.some(m => m.id === replacement)))
+      const assistant = office.members.find(m => m.isAssistant)!
+      for (const duty of ['line', 'payments'] as const) {
+        if (duties.includes(duty) || office.dutyOwners?.[duty] === id)
+          (office.dutyOwners ??= {})[duty] = replacement ?? assistant.id
+      }
+      office.formerMembers = [...(office.formerMembers ?? []), member]
+      office.members = office.members.filter(m => m !== member)
+      office.tasks = office.tasks.map(task => task.status === 'queued' && task.directTo === id
+        ? { ...task, originalRecipient: id, directTo: assistant.id } : task)
     }),
     addFurniture: persist((kind) => {
       requireValid(office.profile && furnishings.includes(kind))
@@ -321,9 +429,10 @@ export function createOffice(host: Host) {
     }),
     async copyDraft(id, body) {
       const inbox = host.extra?.().line
-      requireValid((office.drafts.some(d => d.id === id && !d.revising) || inbox?.items.some(i => i.id === id) ||
-        inbox?.sent.some(i => i.id === id)) && typeof body === 'string' && body.trim())
+      const draft = office.drafts.some(d => d.id === id && !d.revising) || inbox?.items.some(i => i.id === id)
+      requireValid((draft || inbox?.sent.some(i => i.id === id)) && typeof body === 'string' && body.trim())
       await host.copy(body)
+      if (draft && !office.profile?.firstDay?.reviewed) await persist(markReviewed)()
     },
     draft: persist((id, body, status) => {
       const d = office.drafts.find((d) => d.id === id)
@@ -334,6 +443,7 @@ export function createOffice(host: Host) {
         d.body = next
       }
       d.status = status
+      if (status === 'approved') markReviewed()
       if (status !== 'new') delete d.questions
     }),
     skipQuestions: persist(id => {
@@ -351,8 +461,8 @@ export function createOffice(host: Host) {
       const data = officeView()
       const profile = data.profile
       const draft = office.drafts.find(d => d.id === id)
-      const teammate = data.members.find(m => m.id === draft?.memberId)
-      requireValid(profile && draft && !draft.revising && teammate && findRole(teammate.roleId, data.cloud?.packs) &&
+      const teammate = [...data.members, ...(data.formerMembers ?? [])].find(m => m.id === draft?.memberId)
+      requireValid(profile && draft && !draft.revising && teammate && memberRole(teammate, data.cloud?.packs) &&
         revision && typeof revision === 'object' && (('answers' in revision) !== ('instruction' in revision)))
       const body = clean(value)
       const member = { ...teammate, engine: teammate.engine ?? profile.defaultEngine }
@@ -393,6 +503,7 @@ export function createOffice(host: Host) {
           draft.body = next.body
           draft.questions = next.questions
           draft.status = 'new'
+          markReviewed()
           delete draft.revising
         })()
         return true
@@ -425,9 +536,10 @@ export function createOffice(host: Host) {
       if (business) office.profile.business = business
       else delete office.profile.business
     }),
-    dismissBusinessNudge: persist(() => {
+    dismissFirstDay: persist(() => {
       requireValid(office.profile)
-      office.profile.businessNudgeDismissed = true
+      const progress = office.profile.firstDay ??= {}
+      progress.dismissed = true
     }),
     async organizeBusiness(value) {
       const data = officeView()
@@ -454,58 +566,80 @@ export function createOffice(host: Host) {
         if (typeof await refresh() === 'string') notify()
       }
     },
-    async submit(value, screenshotText) {
-      requireValid(office.profile && !office.tasks.some((task) => task.status === 'working'))
+    async submit(value, screenshotText, memberId) {
+      requireValid(office.profile && (memberId === undefined ||
+        office.members.some(m => m.id === memberId && memberRole(m, officeView().cloud?.packs))))
+      const text = clean(value)
       const transcript = attachment(screenshotText)
-      const task: Task = {
-        id: crypto.randomUUID(),
-        text: clean(value),
-        ...(transcript && { screenshotText: transcript }),
-        createdAt: host.now().toISOString(),
-        status: 'working',
-        steps: [],
-        summary: '',
+      if (office.tasks.filter(task => task.status === 'queued').length >= queueLimit) {
+        advance()
+        return 'queueFull'
       }
-      office.tasks.unshift(task)
-      try {
-        save()
-      } catch (e) {
-        office.tasks.shift()
-        throw e
-      }
-      runTask(task)
+      await persist(() => {
+        const task: Task = {
+          id: crypto.randomUUID(), text,
+          ...(transcript && { screenshotText: transcript }),
+          ...(memberId && { directTo: memberId }),
+          ...(office.topic && { topic: office.topic }),
+          createdAt: host.now().toISOString(), status: 'queued', steps: [], summary: '',
+        }
+        office.tasks = [task, ...office.tasks].slice(0, turnLimit)
+        const profile = office.profile!
+        const progress = profile.firstDay ??= {}
+        progress.submitted = true
+      })()
+      advance()
+    },
+    newTopic: persist(() => {
+      requireValid(office.profile)
+      const current = office.topic ?? 0
+      if (!office.tasks.some(task => (task.topic ?? 0) === current)) return
+      requireValid(Number.isSafeInteger(current + 1))
+      office.topic = current + 1
+    }),
+    cancelTask: persist(id => {
+      requireValid(office.tasks.some(task => task.id === id && task.status === 'queued'))
+      office.tasks = office.tasks.filter(task => task.id !== id)
+    }),
+    async redoTask(id) {
+      const task = office.tasks.find(task => task.id === id)
+      requireValid(!running && task?.status === 'problem' && task.interrupted)
+      startTask(task, task.steps.length ? 'resume' : undefined)
     },
     async retryStep(taskId, index) {
-      requireValid(office.profile && Number.isSafeInteger(index) && index >= 0 &&
-        !office.tasks.some(task => task.status === 'working'))
+      requireValid(office.profile && Number.isSafeInteger(index) && index >= 0 && !running)
       const task = office.tasks.find(task => task.id === taskId)
-      requireValid(task?.status === 'problem' && task.steps[index]?.status === 'problem')
-      task.status = 'working'
-      try {
-        save()
-      } catch (error) {
-        task.status = 'problem'
-        throw error
-      }
-      runTask(task, index)
+      requireValid(task?.status === 'problem' && !task.interrupted && task.steps[index]?.status === 'problem')
+      startTask(task, index)
     },
+  }
+
+  function markReviewed() {
+    const profile = office.profile!
+    const progress = profile.firstDay ??= {}
+    progress.reviewed = true
   }
 
   // Keep mutations synchronous through persistence, so a failed write can roll back
   // without overwriting a later edit. Jobs persist their own intermediate steps.
   function persist<Args extends unknown[]>(change: (...args: Args) => void) {
     return async (...args: Args) => {
-      const previous = structuredClone({ profile: office.profile, members: office.members, furniture: office.furniture, drafts: office.drafts })
+      const previous = { ...office, ...structuredClone({
+        profile: office.profile, members: office.members, furniture: office.furniture, drafts: office.drafts,
+        dutyOwners: office.dutyOwners,
+      }) }
       try {
         change(...args)
         save()
       } catch (error) {
-        Object.assign(office, previous)
+        office = previous
         throw error
       }
     }
   }
   function start() {
+    notify()
+    advance()
     if (cloud?.hasAccount()) void refresh().then(result => {
       if (typeof result === 'string') {
         syncFailed = true

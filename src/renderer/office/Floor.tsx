@@ -1,3 +1,4 @@
+import { deskActivity } from '../../shared/officeFlow'
 import { bookkeeper } from '../../shared/finance'
 import { openFinance, useFinance } from '../Finance'
 import { web } from '../Phone'
@@ -8,20 +9,10 @@ import { DeskArt } from './DeskArt'
 import { DepartmentIcon } from '../DepartmentIcon'
 import { departments, isDepartment } from '../../shared/departments'
 import { Teammate } from './Teammate'
-import { findRole } from '../../shared/roles'
+import { memberRole } from '../../shared/roles'
 import { furnishings, type Decoration, type Draft, type Member, type Task, type Tile } from '../../shared/model'
 import { act, t, useOffice } from '../state'
 
-function status(m: Member, task?: Task) {
-  if (!task) return 'idle'
-  if (m.isAssistant) return task.status
-  const steps = task.steps.filter((s) => s.memberId === m.id)
-  return (
-    steps.find((s) => s.status === 'working' || s.status === 'problem')?.status ??
-    steps.at(-1)?.status ??
-    'idle'
-  )
-}
 const arrows: Record<string, number[]> = {
   ArrowUp: [0, -1],
   ArrowLeft: [-1, 0],
@@ -196,10 +187,12 @@ export function Floor({
             })}
             {target && <div className="target" style={cell(target)} />}
             {members.map((m, index) => {
-              const s = status(m, task)
+              const activity = deskActivity(m, task, drafts)
+              const s = activity.status
+              const label = t(activity.key, activity.instruction ? { instruction: activity.instruction } : undefined)
               const questions = drafts.reduce((count, draft) =>
                 count + (draft.memberId === m.id ? draft.questions?.length ?? 0 : 0), 0)
-              const role = findRole(m.roleId, packs)
+              const role = memberRole(m, packs)
               const job = role?.name[lang] ?? m.name
               const department = role && !m.isAssistant && isDepartment(role.department) ? role.department : undefined
               return (
@@ -211,7 +204,7 @@ export function Floor({
                   aria-label={t('desk', {
                     name: m.name,
                     role: job,
-                    status: t(s),
+                    status: label,
                     col: m.desk.x + 1,
                     row: m.desk.y + 1,
                   })}
@@ -241,7 +234,7 @@ export function Floor({
                   <span className="plate">
                     {department && <DepartmentIcon department={department} />}
                     <b>{m.name}</b>
-                    <small className={s}>{t(s)}</small>
+                    <small className={s} title={label}>{label}</small>
                   </span>
                 </button>
               )

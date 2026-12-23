@@ -45,6 +45,13 @@ export function cloudFake(origin: () => string) {
   let draftLoop = false
   let pointRefunds = 0
   const charges: string[] = []
+  const workPrompts: string[] = []
+  let hold: Promise<void> | undefined
+  function holdNextWork() {
+    let release!: () => void
+    hold = new Promise<void>(resolve => { release = resolve })
+    return release
+  }
   const packDownloads: number[] = []
   const errors: string[] = []
   const account = () => ({
@@ -84,7 +91,9 @@ export function cloudFake(origin: () => string) {
         const point = points > 0 && (usePoints === true || freeLeftToday === 0 || (reading && !ownsPack))
         if (point) points--
         else freeLeftToday--
-        if (prompt.includes(busyJob)) {
+        const fence = prompt.split('<quoted-conversation>\n').at(-1)?.split('\n</quoted-conversation>')[0]
+        const work = prompt.includes('<quoted-conversation>\n') && fence ? JSON.parse(fence) : undefined
+        if (work?.ownerRequest === busyJob) {
           if (point) {
             points++
             pointRefunds++
@@ -92,14 +101,14 @@ export function cloudFake(origin: () => string) {
           return send(503, { error: 'busy' })
         }
         let text: string
-        const roster = prompt.split('\n').find(line => line.startsWith('[{"id":'))
+        const roster = work?.team
         if (reading) {
           text = screenshotDraft
         } else if (prompt.startsWith('整理店家的原始資料。')) {
           text = '營業或回覆時間：週六 11:00 到 19:00\n付款方式：銀行轉帳'
         } else if (roster) {
-          const teammate = (JSON.parse(roster) as { id: string; role: string }[]).at(-1)!
-          const instruction = prompt.includes(preorder.prompt['zh-TW']) ? preorder.prompt['zh-TW'] : freeJob
+          const teammate = (roster as { id: string; role: string }[]).at(-1)!
+          const instruction = work?.ownerRequest === preorder.prompt['zh-TW'] ? preorder.prompt['zh-TW'] : freeJob
           if (instruction !== freeJob && teammate.role !== shopRole.summary['zh-TW']) throw Error('Missing pack role in planner roster')
           text = JSON.stringify([{ to: teammate.id, instruction }])
         } else if (draftLoop && prompt.includes('draft 是要重寫的素材')) {
@@ -112,7 +121,7 @@ export function cloudFake(origin: () => string) {
           }
         } else if (prompt.includes('Summarize in one sentence:')) {
           text = prompt.includes(packDraft) ? packSummary : freeSummary
-        } else if (prompt.includes(preorder.prompt['zh-TW'])) {
+        } else if (work?.ownerRequest === preorder.prompt['zh-TW']) {
           if (!prompt.includes(shopRole.instructions['zh-TW'])) throw Error('Missing pack role instructions')
           text = packDraft
         } else {
@@ -131,6 +140,12 @@ export function cloudFake(origin: () => string) {
   const handle: RequestListener = async (request, response) => {
     let raw = ''
     for await (const chunk of request) raw += chunk
+    if (request.method === 'POST' && request.url === '/api/work' && !raw.includes('quotedCustomerText')) {
+      workPrompts.push(JSON.parse(raw).prompt)
+      const pending = hold
+      hold = undefined
+      await pending
+    }
     return respond(`${request.method} ${request.url}`, request.headers.authorization, raw, (status, body) => {
       response.writeHead(status, { 'content-type': 'application/json' })
       response.end(JSON.stringify(body))
@@ -145,7 +160,7 @@ export function cloudFake(origin: () => string) {
     })
   }
   return {
-    handle, request, line, charges, packDownloads, errors, dailyLimit,
+    handle, request, line, charges, packDownloads, errors, dailyLimit, workPrompts, holdNextWork,
     get accountsCreated() { return accountsCreated },
     get pointRefunds() { return pointRefunds },
     set draftLoop(value: boolean) { draftLoop = value },
