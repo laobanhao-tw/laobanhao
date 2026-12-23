@@ -279,10 +279,10 @@ export function Backup({ close }: { close: () => void }) {
 export type TodayLinks = {
   open: (tab: ShopTab) => void; drafts: () => void; questions: () => void; payments: () => void; line: () => void
 }
-export function Today({ data, links }: { data: OfficeView; links: TodayLinks }) {
+export function Today({ data, links, always }: { data: OfficeView; links: TodayLinks; always?: boolean }) {
   const summary = todaySummary(data, data.shopDesktop ? data.shopNow ?? Date.now() : Date.now())
   const date = new Intl.DateTimeFormat(data.profile!.language, { dateStyle: 'full', timeZone: 'UTC' }).format(new Date(summary.date))
-  const expanded = data.shop?.todayOpen !== false
+  const expanded = always || data.shop?.todayOpen !== false
   const open = (tab: ShopTab) => () => links.open(tab)
   const rows = [
     ['todayDrafts', summary.drafts, links.drafts],
@@ -293,7 +293,7 @@ export function Today({ data, links }: { data: OfficeView; links: TodayLinks }) 
     ['todayLine', summary.line, links.line],
   ] as const
   return <section className="shop-today" aria-label={t('today')}>
-    <button aria-expanded={expanded} onClick={() => save({ type: 'today', open: !expanded })}>{t('today')}</button>
+    {!always && <button aria-expanded={expanded} onClick={() => save({ type: 'today', open: !expanded })}>{t('today')}</button>}
     <time dateTime={summary.date}>{date}</time>
     {expanded && <div className="shop-today-rows">
       {rows.map(([key, count, jump]) => count !== undefined &&
@@ -321,6 +321,12 @@ export function ShopDialog({ tab, close, memberId, links, openTask }: {
     {tab === 'documents' && <Documents data={data} />}
     {tab === 'usage' && <Usage data={data} />}
     {tab === 'backup' && <Backup close={close} />}
-    {tab === 'today' && links && <Today data={data} links={links} />}
+    {tab === 'today' && links && <div className="shop-panel">
+      <Today data={data} links={links} always />
+      <div className="row shop-actions">
+        {(['schedules', 'todos', 'usage', 'documents', 'backup'] as const).map(next =>
+          <button key={next} onClick={() => links.open(next)}>{t(next)}</button>)}
+      </div>
+    </div>}
   </Modal>
 }

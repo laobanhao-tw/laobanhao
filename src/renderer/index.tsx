@@ -1,6 +1,7 @@
 import { ShopDialog, Today, type ShopTab, type TodayLinks } from './Shop'
 import { FirstDay, Latest, submitMessage, Thread } from './Conversation'
 import { memberName, questionCount } from '../shared/officeFlow'
+import { todaySummary } from '../shared/shop'
 import { BusinessDialog } from './Business'
 import { ReadingDialog } from './Screenshots'
 import { useTaskScreenshots } from './TaskScreenshots'
@@ -484,6 +485,9 @@ function Desktop({ data }: { data: OfficeView }) {
   const screenshots = useTaskScreenshots(submitting)
   const assistant = data.members.find((m) => m.isAssistant)!
   const close = () => set(undefined)
+  const summary = todaySummary(data, data.shopDesktop ? data.shopNow ?? Date.now() : Date.now())
+  const waitingToday = summary.drafts + summary.questions + (summary.todo ?? 0) +
+    (data.shop?.schedules?.filter(job => job.paused).length ?? 0)
   const who = `${assistant.name} · ${t((assistant.engine ?? profile.defaultEngine) === 'demo' && cloud && !web ? 'play' : assistant.engine ?? profile.defaultEngine)}`
   return (
     <>
@@ -497,6 +501,7 @@ function Desktop({ data }: { data: OfficeView }) {
             {t('hire')}
           </button>
           <button onClick={() => set('tasks')}>{t('tasks')}</button>
+          <button onClick={() => setShop('today')}>{t('today')}{waitingToday > 0 && <> <b className="count">{waitingToday}</b></>}</button>
           <button onClick={() => set('settings')}>{t('settings')}</button>
           <Languages
             value={profile.language}

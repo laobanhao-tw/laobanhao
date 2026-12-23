@@ -422,6 +422,10 @@ for (const [width, height] of [[390, 664], [360, 640]]) {
     let dialog = page.getByRole('dialog', { name: '今天', exact: true })
     await expect(dialog.getByRole('button', { name: '今天到期或逾期 1 件' })).toBeVisible()
     await layout(page)
+    // Two taps from the office tab to Today, and one more to the to-do list.
+    await dialog.getByRole('button', { name: '待辦', exact: true }).tap()
+    await page.getByRole('dialog', { name: '待辦', exact: true }).getByRole('button', { name: '關閉' }).tap()
+    await button(page, '今天').tap()
     await dialog.getByRole('button', { name: '今天到期或逾期 1 件' }).tap()
     dialog = page.getByRole('dialog', { name: '待辦', exact: true })
     await expect(dialog.getByText('已逾期')).toBeVisible()
