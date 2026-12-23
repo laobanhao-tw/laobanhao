@@ -83,6 +83,7 @@ async function setup(page: Page, phone = true) {
   await page.getByLabel('使用類型').selectOption('retail')
   await page.getByLabel('店名或公司名稱').fill('春日雜貨店')
   await next()
+  await button(page, '之後再填').click()
   await page.getByLabel('名字', { exact: true }).fill('米米')
   await next()
   if (phone) await page.locator('.chosen button').last().click()
@@ -253,5 +254,31 @@ test.describe('desktop width', () => {
         Math.round(bounds('aside').left), bounds('aside').right, bounds('.composer').bottom,
         board.scrollHeight <= board.clientHeight, document.documentElement.scrollWidth <= innerWidth]
     })).toEqual([1280, 800, 76, 909, 909, 1280, 788, true, true])
+  })
+})
+
+test('business details fit both phone sizes and persist after closing settings', async ({ page }) => {
+  await setup(page)
+  await expect(page.locator('.business-nudge')).toBeVisible()
+  await page.locator('.phone-tabs').getByRole('button', { name: '設定', exact: true }).tap()
+  const settings = page.getByRole('dialog', { name: '設定' })
+  await settings.getByRole('button', { name: '店家資料', exact: true }).tap()
+  const business = page.getByRole('dialog', { name: '店家資料' })
+  await expect(business).toBeVisible()
+  for (const viewport of [{ width: 390, height: 664 }, { width: 360, height: 640 }]) {
+    await page.setViewportSize(viewport)
+    await layout(page)
+    expect(await business.evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth &&
+      dialog.getBoundingClientRect().bottom <= innerHeight)).toBe(true)
+  }
+  await business.getByLabel('主要商品或服務與價格').fill('手作茶杯 NT$380')
+  await business.getByRole('button', { name: '儲存', exact: true }).tap()
+  await settings.getByRole('button', { name: '關閉', exact: true }).tap()
+  await page.locator('.business-nudge').getByRole('button', { name: '略過', exact: true }).tap()
+  await page.reload()
+  await expect(page.locator('.business-nudge')).toHaveCount(0)
+  expect((await read(page)).profile).toMatchObject({
+    business: { products: '手作茶杯 NT$380' },
+    businessNudgeDismissed: true,
   })
 })

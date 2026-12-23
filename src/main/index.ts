@@ -41,8 +41,8 @@ let lang: Language = 'zh-TW'
 app
   .whenReady()
   .then(() => {
-    const { actions, officeView, notify, start, receipt } = createOffice({
-      cloud, store, pricing: site && site + '/pricing/',
+    const { actions, officeView, lineOffice, notify, start, receipt } = createOffice({
+      cloud, store, online: () => net.isOnline(), pricing: site && site + '/pricing/',
       load: () => existsSync(file) ? readFileSync(file, 'utf8') : null,
       save: json => write(file, json),
       now: () => new Date(),
@@ -105,7 +105,7 @@ app
         })
         return response === 1
       })
-    if (cloud) line = lineClient(root, safeStorage, cloud, base, lineBase(app.isPackaged), officeView, key, () => net.isOnline(), notify)
+    if (cloud) line = lineClient(root, safeStorage, cloud, base, lineBase(app.isPackaged), lineOffice, key, () => net.isOnline(), notify)
     const test = bankTest(app.isPackaged)
     const finance = financeStore(root, safeStorage, test)
     let bank: BrowserWindow | undefined

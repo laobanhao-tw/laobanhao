@@ -1,3 +1,5 @@
+import { imageCount, validJpeg } from '../shared/screenshots'
+import type { Language } from '../shared/model'
 import type { Account } from '../shared/cloud'
 import { bilingual } from '../shared/roles'
 import { EngineError, safeBase } from './engine'
@@ -87,6 +89,13 @@ export function connect(base: string, storage: Tokens, request = fetch) {
     // A job and Settings can open together on first use.
     return creating ??= create().finally(() => { creating = undefined })
   }
+  async function work(body: { prompt: string; usePoints?: boolean; images?: string[] }) {
+    if (body.prompt.length > 24000) throw new EngineError('tooLong')
+    const data = await call('work', body, (await identity()).token)
+    if (typeof data?.text !== 'string' || !data.text.trim()) throw new EngineError('engineEmpty')
+    if (Number.isSafeInteger(data.seats)) seats = data.seats
+    return data.text.trim()
+  }
   return {
     get seats() { return seats },
     get relayOffset() { return relayOffset },
@@ -105,12 +114,14 @@ export function connect(base: string, storage: Tokens, request = fetch) {
     async relay(path: string, body?: object, remove = false): Promise<unknown> {
       return call('line/' + path, body, (await identity()).token, false, remove)
     },
-    async work(prompt: string, usePoints = false): Promise<string> {
-      if (prompt.length > 24000) throw new EngineError('tooLong')
-      const data = await call('work', { prompt, usePoints }, (await identity()).token)
-      if (typeof data?.text !== 'string' || !data.text.trim()) throw new EngineError('engineEmpty')
-      if (Number.isSafeInteger(data.seats)) seats = data.seats
-      return data.text.trim()
+    work: (prompt: string, usePoints = false) => work({ prompt, usePoints }),
+    async see(images: string[], language: Language = 'zh-TW') {
+      if (!Array.isArray(images) || !images.length || images.length > imageCount || !Array.from(images).every(validJpeg))
+        throw new EngineError('engineProvider')
+      const prompt = language === 'zh-TW'
+        ? '把圖片裡看得到的文字完整抄寫成繁體中文純文字。表格逐列寫出，價格和數字照原樣。看不清楚的地方寫『看不清楚』，不要猜，也不要加任何說明。'
+        : 'Transcribe all visible text in plain text, keeping its original language. Write tables row by row and keep prices and numbers exactly as shown. Write “Unreadable” for anything unclear. Do not guess or add explanations.'
+      return work({ prompt, images })
     },
     async pack(id: string): Promise<unknown> {
       return call('packs/' + encodeURIComponent(id), undefined, (await identity()).token)

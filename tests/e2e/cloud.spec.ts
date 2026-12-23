@@ -6,7 +6,8 @@ import type { AddressInfo } from 'node:net'
 import { resolve } from 'node:path'
 import { access, answer, refund, refundDraft, routine, secret } from '../lineFake'
 import { expectClearFloor } from './geometry'
-import { cloudFake, pack, shopRole, preorder, updatedTitle, code, freeJob, freeDraft, freeSummary, packDraft, packSummary, busyJob } from '../cloudFake'
+import { shirts } from '../../src/shared/model'
+import { screenshotDraft, cloudFake, pack, shopRole, preorder, updatedTitle, code, freeJob, freeDraft, freeSummary, packDraft, packSummary, busyJob } from '../cloudFake'
 
 const screenshots = process.env.npm_lifecycle_event === 'screenshots'
 test('use built-in AI, redeem points and a pack, and reopen with the updated pack', async () => {
@@ -72,6 +73,7 @@ test('use built-in AI, redeem points and a pack, and reopen with the updated pac
     await page.getByLabel('店名或公司名稱').fill('春日雜貨店')
     await page.getByLabel('使用類型').selectOption('retail')
     await next()
+    await button('之後再填').click()
     await next()
     await next()
     await expect(page.getByRole('button', { name: /^內建 AI（免安裝）/ })).toHaveAttribute('aria-pressed', 'true')
@@ -285,4 +287,94 @@ test('use built-in AI, redeem points and a pack, and reopen with the updated pac
     }
   }
   expect(errors).toEqual([])
+})
+
+test('fills business details and reads screenshots in the teammate form and task box', async () => {
+  let url: string
+  const mock = cloudFake(() => url)
+  const server = createServer(mock.handle)
+  mkdirSync('.cache', { recursive: true })
+  const dir = mkdtempSync(resolve('.cache', 'business-test-'))
+  let app: ElectronApplication | undefined
+  try {
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    url = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
+    app = await _electron.launch({
+      args: [...(process.platform === 'linux' ? ['--no-sandbox'] : []), '--user-data-dir=' + dir, resolve('.')],
+      env: { ...process.env, LAOBANHAO_CLOUD_URL: url },
+    })
+    const page = await app.firstWindow()
+    const errors: string[] = []
+    page.on('pageerror', error => errors.push(error.message))
+    const button = (name: string) => page.getByRole('button', { name, exact: true })
+    const read = () => page.evaluate(() => window.office.read())
+    const png = readFileSync('src/web/public/icon-192.png')
+    const paste = (area: ReturnType<Page['getByLabel']>) => area.evaluate((node, bytes) => {
+      const data = new DataTransfer()
+      data.items.add(new File([new Uint8Array(bytes)], 'shop.png', { type: 'image/png' }))
+      node.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+    }, Array.from(png))
+    await page.evaluate(async ({ shirts }) => {
+      await window.office.setup({
+        ownerName: '明美', businessName: '春日雜貨店', businessKind: 'retail', language: 'zh-TW', defaultEngine: 'builtin',
+      }, [{ roleId: 'assistant', name: '米米', look: { seed: 27, shirt: shirts[0] } }])
+      await window.office.account()
+    }, { shirts })
+    await button('設定').click()
+    const settings = page.getByRole('dialog', { name: '設定' })
+    await settings.getByRole('button', { name: '店家資料', exact: true }).click()
+    const business = page.getByRole('dialog', { name: '店家資料' })
+    await business.getByLabel('營業或回覆時間').fill('週五和週六營業')
+    await business.getByLabel('主要商品或服務與價格').fill('手作茶杯 NT$380')
+    await business.getByRole('textbox', { name: /^把手邊有的資料貼上來/ }).fill('手作茶杯 380 元，週六 11 點到 19 點，接受銀行轉帳')
+    await business.getByRole('button', { name: '幫我整理', exact: true }).click()
+    await expect(business.getByText('待你確認', { exact: true })).toHaveCount(2)
+    await expect(business.getByLabel('營業或回覆時間')).toHaveValue('週五和週六營業')
+    await business.locator('.business-input').filter({ has: business.getByLabel('付款方式') })
+      .getByRole('button', { name: '採用這個建議' }).click()
+    await expect(business.getByLabel('付款方式')).toHaveValue('銀行轉帳')
+    if (screenshots) await page.screenshot({ path: 'docs/screenshots/business-facts.png' })
+    await business.getByRole('button', { name: '儲存', exact: true }).click()
+    await expect.poll(async () => (await read()).profile?.business)
+      .toEqual({ hours: '週五和週六營業', products: '手作茶杯 NT$380', payment: '銀行轉帳' })
+    await settings.getByRole('button', { name: '關閉', exact: true }).click()
+    await button('聘請夥伴').click()
+    const hire = page.getByRole('dialog', { name: '聘請夥伴' })
+    await hire.getByLabel('名字', { exact: true }).fill('小晴')
+    await hire.getByRole('button', { name: '客服部' }).click()
+    await hire.getByRole('radio', { name: /售後客服/ }).check()
+    const work = hire.getByLabel('工作說明', { exact: true })
+    await work.fill('草稿請先檢查。')
+    await work.evaluate((node: HTMLTextAreaElement) => node.setSelectionRange(2, 2))
+    await paste(work)
+    await expect(work).toHaveValue('草稿' + screenshotDraft + '請先檢查。')
+    await hire.getByRole('button', { name: '聘請夥伴', exact: true }).click()
+    await expect(hire).toHaveCount(0)
+
+    const box = page.getByLabel('交代工作給助理', { exact: true })
+    await box.fill('幫我回覆客人的取貨問題。')
+    await paste(box)
+    await expect(page.locator('.screenshot-list img')).toHaveCount(1)
+    await expect(page.locator('.screenshot-list')).toContainText('已讀取')
+    if (screenshots) await page.screenshot({ path: 'docs/screenshots/task-screenshot.png' })
+    expect(mock.charges).toHaveLength(3)
+    await page.evaluate(() => window.office.settings('zh-TW', 'demo'))
+    await button('交給助理').click()
+    await expect.poll(async () => (await read()).tasks[0]?.status).toBe('done')
+    await button('工作紀錄').click()
+    const history = page.getByRole('dialog', { name: '工作紀錄' })
+    await expect(history).toContainText('附圖內容')
+    await expect(history).toContainText(screenshotDraft)
+    expect(JSON.stringify(await read())).not.toContain('data:image')
+    expect([...errors, ...mock.errors]).toEqual([])
+  } finally {
+    try { await app?.close() } finally {
+      if (server.listening) {
+        server.closeAllConnections()
+        await new Promise<void>(done => server.close(() => done()))
+      }
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
 })

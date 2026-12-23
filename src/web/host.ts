@@ -36,7 +36,7 @@ export function browserOffice(storage: Storage, base: string, request = fetch): 
   })
   const pricing = siteUrl + '/pricing/'
   const { actions, start } = createOffice({
-    cloud, store, pricing,
+    cloud, store, pricing, online: () => navigator.onLine,
     engines: ['builtin', 'demo'],
     load: () => saved.office ? JSON.stringify(saved.office) : null,
     save: json => write({ office: JSON.parse(json) }),

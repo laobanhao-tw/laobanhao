@@ -1,3 +1,4 @@
+import type { Business } from './business'
 import type { FinanceAction, FinanceView } from './finance'
 import type { DepositRow } from './deposits'
 import type { Account, CloudView } from './cloud'
@@ -52,6 +53,8 @@ export type Profile = {
   language: Language
   defaultEngine: Engine
   usePoints?: boolean
+  business?: Business
+  businessNudgeDismissed?: boolean
 }
 export type Look = { seed: number; shirt: string }
 export type Tile = { x: number; y: number }
@@ -61,7 +64,7 @@ export const instructionsLimit = 2000
 export const validModelName = (value: unknown): value is string =>
   typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}$/.test(value)
 export const hasModelChoice = (engine: Engine) => engine !== 'builtin' && engine !== 'demo'
-export type Hire = { name: string; roleId: string; engine?: Engine; model?: string; instructions?: string; look: Look }
+export type Hire = { name: string; roleId: string; engine?: Engine; model?: string; instructions?: string; screenshotInstructions?: [start: number, end: number]; look: Look }
 export type Member = Hire & { id: string; isAssistant: boolean; desk: Tile }
 export type Status = 'working' | 'done' | 'problem'
 export type Failure = {
@@ -79,6 +82,7 @@ export type Step = {
 export type Task = {
   id: string
   text: string
+  screenshotText?: string
   createdAt: string
   status: Status
   steps: Step[]
@@ -124,7 +128,7 @@ export type LineAction =
   | { type: 'skip'; id: string; text: string }
   | { type: 'send'; id: string; text: string; route: 'reply' | 'push' }
   | { type: 'broadcast'; id: string; text: string }
-export type OfficeView = Office & { line?: LineView; pricing?: string; cloud?: CloudView; currentVersion?: string; update?: UpdateState }
+export type OfficeView = Office & { canSee?: boolean; line?: LineView; pricing?: string; cloud?: CloudView; currentVersion?: string; update?: UpdateState }
 export type API = {
   bankHost?(url: string): Promise<string>
   finance?(action: FinanceAction): Promise<FinanceView>
@@ -145,7 +149,11 @@ export type API = {
   addFurniture(kind: Decoration['kind']): Promise<void>
   removeFurniture(id: string): Promise<void>
   move(id: string, tile: Tile): Promise<void>
-  submit(text: string): Promise<void>
+  saveBusiness(business: Business): Promise<void>
+  dismissBusinessNudge(): Promise<void>
+  organizeBusiness(text: string): Promise<Business | undefined>
+  see(images: string[]): Promise<{ text: string } | { error: Failure['kind'] | 'screenshotUnavailable' }>
+  submit(text: string, screenshotText?: string): Promise<void>
   copyDraft(id: string, body: string): Promise<void>
   draft(id: string, body: string, status: Draft['status']): Promise<void>
   onChange(listener: (office: OfficeView) => void): () => void

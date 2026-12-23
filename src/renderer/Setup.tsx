@@ -1,3 +1,5 @@
+import type { Business } from '../shared/business'
+import { BusinessFields, setupBusinessFields } from './Business'
 import { web } from './Phone'
 import type { Key } from '../shared/i18n'
 import { Furniture, Wall } from './office/Furniture'
@@ -10,8 +12,8 @@ import { freshSeed, Person } from './look/Person'
 import { DeskArt } from './office/DeskArt'
 import { useOffice, t, act } from './state'
 
-const titles = ['welcome', 'owner', 'business', 'assistant', 'team', 'pick'] as const
-const hints = ['intro', 'ownerHelp', 'businessHelp', 'assistantHelp', 'teamHelp', 'pickHelp'] as const
+const titles = ['welcome', 'owner', 'business', 'businessSetup', 'assistant', 'team', 'pick'] as const
+const hints = ['intro', 'ownerHelp', 'businessHelp', 'businessSetupHelp', 'assistantHelp', 'teamHelp', 'pickHelp'] as const
 function Preview({ assistant }: { assistant: Hire }) {
   return (
     <div className="preview" aria-hidden="true">
@@ -96,6 +98,7 @@ export function Setup() {
   const [ownerName, owner] = useState('')
   const [businessName, company] = useState('')
   const [businessKind, kind] = useState<Profile['businessKind']>('retail')
+  const [business, describe] = useState<Business>({})
   const [team, select] = useState(suggested[businessKind])
   const [a, assistant] = useState<Hire>({
     name: t('defaultName'),
@@ -109,9 +112,10 @@ export function Setup() {
   const fallback = personal ? t('defaultOffice', { name: ownerName.trim() }) : ''
   const limit = seatLimit(cloud?.seats)
   const validTeam = team.length <= limit && team.every(id => findRole(id, cloud?.packs))
-  const enabled = [true, ownerName.trim(), personal || businessName.trim(), a.name.trim(), validTeam, available && validTeam][step]
+  const enabled = [true, ownerName.trim(), personal || businessName.trim(), true, a.name.trim(), validTeam, available && validTeam][step]
+  const last = titles.length - 1
   async function advance() {
-    if (step < 5) return go(step + 1)
+    if (step < last) return go(step + 1)
     setSaving(true)
     const used = [a.look.seed]
     const others = team.map((id, i) => {
@@ -125,7 +129,7 @@ export function Setup() {
       }
     })
     await act(
-      window.office.setup({ ownerName, businessName: businessName.trim() || fallback, businessKind, language, defaultEngine }, [
+      window.office.setup({ ownerName, businessName: businessName.trim() || fallback, businessKind, language, defaultEngine, business }, [
         a,
         ...others,
       ])
@@ -155,7 +159,7 @@ export function Setup() {
           </div>
         </div>
         <h1>{t(titles[step])}</h1>
-        <p>{t(cloud && step === 5 ? web ? 'phonePick' : 'pickCloud' : hints[step])}</p>
+        <p>{t(cloud && step === last ? web ? 'phonePick' : 'pickCloud' : hints[step])}</p>
         <div className="options" key={step}>
           {step === 0 && (
             <Languages
@@ -200,17 +204,20 @@ export function Setup() {
               </label>
             </>
           )}
-          {step === 3 && <Identity value={a} change={assistant} />}
-          {step === 4 && (
+          {step === 3 && <BusinessFields fields={setupBusinessFields} value={business}
+            change={(field, value) => describe(current => ({ ...current, [field]: value }))} />}
+          {step === 4 && <Identity value={a} change={assistant} />}
+          {step === 5 && (
             <RolePicker selected={team} limit={limit} change={id => select(team.includes(id)
               ? team.filter(item => item !== id) : [...team, id])} />
           )}
-          {step === 5 && <Engines value={defaultEngine} change={engine} ready={ready} />}
+          {step === last && <Engines value={defaultEngine} change={engine} ready={ready} />}
         </div>
         <footer>
           {step > 0 && <button onClick={() => go(step - 1)}>{t('back')}</button>}
+          {step === 3 && <button onClick={() => { describe({}); go(step + 1) }}>{t('businessSkip')}</button>}
           <button className="primary" disabled={!enabled || saving} onClick={advance}>
-            {t(step === 5 ? 'start' : 'next')}
+            {t(step === last ? 'start' : 'next')}
             <span aria-hidden="true">→</span>
           </button>
         </footer>

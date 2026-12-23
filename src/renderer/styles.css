@@ -707,7 +707,7 @@ aside,
 .composer h3 {
   white-space: nowrap;
 }
-.composer .row:last-child {
+.composer .compose-input {
   margin-top: 8px;
 }
 .composer textarea {
@@ -878,7 +878,7 @@ dialog .x {
   .composer {
     padding: 8px 14px;
   }
-  .composer .row:last-child {
+  .composer .compose-input {
     margin-top: 4px;
   }
   .composer textarea {
@@ -1039,7 +1039,7 @@ dialog .x {
   .left:has(.jobs) .wall { height: 64px }
   .composer:has(.jobs) { padding: 8px 14px }
   .composer:has(.jobs) textarea { padding-block: 6px }
-  .composer:has(.jobs) .row:last-child { margin-top: 4px }
+  .composer:has(.jobs) .compose-input { margin-top: 4px }
   .jobs { max-height: 98px }
   .jobs > div + div { padding-top: 0 }
 }
@@ -1087,7 +1087,7 @@ dialog.wide:has(.teammate-form) {
   margin-top: 0;
 }
 .teammate-settings .team {
-  max-height: 164px;
+  max-height: 184px; /* ponytail: scroll the positions independently in the teammate dialog. */
   overflow: auto;
   scrollbar-gutter: stable;
   padding: 4px;
@@ -1217,3 +1217,15 @@ dialog.wide:has(> .finance, > .finance-table) { width: min(1020px, 94vw); max-he
 .finance-table tr:has(:checked) { background: #f2f8f3 }
 .bank-host { display: block; font-size: 28px; line-height: 1.4; direction: ltr }
 .finance-count { position: absolute; right: 5%; top: 5%; z-index: 4; min-width: 23px; border-radius: 14px; padding: 2px 5px; background: var(--orange); color: white; font-size: 14px }
+
+
+.business-input { min-width: 0; margin-bottom: 12px }
+.business-input textarea { width: 100%; resize: vertical }
+.composer .business-nudge { margin-bottom: 8px; padding: 8px 12px; border-radius: 12px; background: var(--mint) }
+.business-nudge p { flex: 1 1 18em; margin: 0 }
+.screenshot-tools { margin-top: 6px; min-width: 0 }
+.screenshot-tools p { margin: 4px 0 0 }
+.screenshot-list { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0 }
+.screenshot-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0 }
+.screenshot-list img { width: 48px; height: 36px; object-fit: contain; border-radius: 5px }
+.screenshot-text { white-space: pre-wrap; overflow-wrap: anywhere }

@@ -91,7 +91,7 @@
   .portrait { flex: 0 0 82px }
   .appearance .swatches { grid-template-columns: repeat(5, 44px); gap: 7px }
   .teammate-form { grid-template-columns: minmax(0, 1fr); gap: 16px }
-  .teammate-settings .team { max-height: none; overflow: visible }
+  .teammate-settings .team { max-height: 184px; overflow: auto }
   .teammate-work { border: 0; border-top: 1px solid var(--line); padding: 16px 0 0 }
   .points dl { grid-template-columns: 1fr auto; gap: 4px 8px }
   .points .preference { gap: 6px }
@@ -209,10 +209,18 @@
   .composer .jobs > div + div { padding-top: 4px }
   .jobs button span { max-width: 75vw }
   .composer textarea { max-height: min(155px, calc(var(--height) * .26)); flex: 1 }
+  .composer .screenshot-tools { display: flex; align-items: start; flex-wrap: wrap; column-gap: 8px }
+  .composer .screenshot-tools .hint { flex: 1 1 180px; margin-top: 0 }
+  .composer .screenshot-tools [role=status] { flex-basis: 100% }
+  @media (max-height: 760px) {
+    /* ponytail: keep the full floor reachable when the composer grows on short phones. */
+    .workspace .left:has(.screenshot-tools) { grid-template-rows: minmax(280px, 1fr) auto; overflow: auto }
+  }
   #root .composer button.primary { gap: 2px; padding-inline: 8px }
   .composer button.primary span { display: none }
   [data-keyboard]:has(.composer textarea:focus) header,
-  [data-keyboard] .composer > :not(.row:last-child) { display: none }
+  [data-keyboard] .composer > :not(.compose-input) { display: none }
+  [data-keyboard] .workspace .left:has(.compose-input textarea:focus) { grid-template-rows: minmax(0, 1fr) auto }
   [data-keyboard] .left:has(textarea:focus) .floor { overflow: hidden }
   [data-keyboard] .composer { grid-row: 2 }
   [data-keyboard] .setup .welcome, [data-keyboard] .wizard > p, [data-keyboard] .steps { display: none }
