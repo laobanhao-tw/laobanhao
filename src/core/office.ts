@@ -1,10 +1,13 @@
-import { cleanText, memberContext, organizeInstruction, parseBusiness, quotedData, validateBusiness } from './business'
+import { cleanText, learnedText, validateMemory, memberContext, organizeInstruction, parseBusiness, quotedData, validateBusiness } from './business'
 import { screenshotTextLimit } from '../shared/screenshots'
 import { claudeModels, hasModelChoice, validModelName, engines, furnishings, kinds, legacyShirts, migrateBusinessKind, remainingSeats, seatLimit, shirts, type API, type Engine, type Member, type Hire, type Office, type OfficeView, type Task } from '../shared/model'
 import { customInstructions, findRole, role } from '../shared/roles'
 import { canPlace, firstFree, floorSize } from './grid'
 import { EngineError } from './engine'
-import { perform } from './tasks'
+import { failure, perform, revisionPrompt } from './tasks'
+import { parseDraft, validQuestions, versionLimit } from './draftLoop'
+import { memoryLimit, noteLimit } from '../shared/business'
+import { translate } from '../shared/i18n'
 import { freshSeed } from '../shared/wardrobe'
 import type { connect } from './cloud'
 import type { packCache } from './packs'
@@ -81,12 +84,14 @@ export function createOffice(host: Host) {
     requireValid(range === undefined || (Array.isArray(range) && range.length === 2 &&
       Number.isSafeInteger(range[0]) && Number.isSafeInteger(range[1]) && range[0] >= 0 &&
       range[1] > range[0] && instructions !== undefined && range[1] <= instructions.length))
+    const memory = h.memory === undefined ? [] : validateMemory(h.memory)
     return {
       name: clean(h.name),
       roleId: job?.id ?? clean(h.roleId),
       look: { shirt: h.look.shirt, seed: h.look.seed },
       ...(h.engine !== undefined && { engine: h.engine }),
       ...(h.model !== undefined && { model: h.model }),
+      ...(memory.length && { memory }),
       ...(instructions !== undefined && { instructions, ...(range && { screenshotInstructions: [range[0], range[1]] as [number, number] }) }),
     }
   }
@@ -141,7 +146,18 @@ export function createOffice(host: Host) {
     for (const member of data.members) {
       const old = legacyShirts.indexOf(member.look.shirt)
       if (old >= 0) member.look.shirt = shirts[old]
-      validate(member, data.profile, true)
+      member.memory = validate(member, data.profile, true).memory
+    }
+    for (const draft of data.drafts) {
+      if (draft.revising) {
+        delete draft.revising
+        const member = data.members.find(member => member.id === draft.memberId)
+        draft.revisionFailure = { engine: member?.engine ?? data.profile.defaultEngine, kind: 'engineProvider' }
+      }
+      requireValid(draft.questions === undefined || validQuestions(draft.questions))
+      if (draft.versions !== undefined)
+        requireValid(Array.isArray(draft.versions) && draft.versions.length <= versionLimit &&
+          draft.versions.every(body => typeof body === 'string' && body.trim()))
     }
     if (data.furniture === undefined) data.furniture = corners(data.members)
     requireValid(Array.isArray(data.furniture))
@@ -172,7 +188,7 @@ export function createOffice(host: Host) {
   }
   function lineOffice(): OfficeView {
     const data = officeView()
-    if (!data.profile || (!data.profile.business && !data.members.some(m => m.screenshotInstructions))) return data
+    if (!data.profile || (!data.profile.business && !data.members.some(m => m.screenshotInstructions || m.memory?.length))) return data
     return { ...data, members: data.members.map(member => findRole(member.roleId, data.cloud?.packs)
       ? { ...member, instructions: memberContext(data, member) }
       : member) }
@@ -289,19 +305,107 @@ export function createOffice(host: Host) {
     }),
     async copyDraft(id, body) {
       const inbox = host.extra?.().line
-      requireValid((office.drafts.some(d => d.id === id) || inbox?.items.some(i => i.id === id) ||
+      requireValid((office.drafts.some(d => d.id === id && !d.revising) || inbox?.items.some(i => i.id === id) ||
         inbox?.sent.some(i => i.id === id)) && typeof body === 'string' && body.trim())
       await host.copy(body)
     },
     draft: persist((id, body, status) => {
       const d = office.drafts.find((d) => d.id === id)
-      requireValid(d && ['new', 'approved', 'dismissed'].includes(status))
-      d.body = clean(body)
+      requireValid(d && !d.revising && ['new', 'approved', 'dismissed'].includes(status))
+      const next = clean(body)
+      if (next !== d.body) {
+        d.versions = [...(d.versions ?? []).filter(version => version !== next), d.body].slice(-versionLimit)
+        d.body = next
+      }
       d.status = status
+      if (status !== 'new') delete d.questions
     }),
-    saveBusiness: persist(value => {
+    skipQuestions: persist(id => {
+      const draft = office.drafts.find(d => d.id === id)
+      requireValid(draft && !draft.revising)
+      delete draft.questions
+    }),
+    remember: persist((id, value) => {
+      const member = office.members.find(m => m.id === id)
+      requireValid(member)
+      const rule = learnedText(value)
+      member.memory = [rule, ...(member.memory ?? []).filter(old => old !== rule)].slice(0, memoryLimit)
+    }),
+    async reviseDraft(id, value, revision) {
+      const data = officeView()
+      const profile = data.profile
+      const draft = office.drafts.find(d => d.id === id)
+      const teammate = data.members.find(m => m.id === draft?.memberId)
+      requireValid(profile && draft && !draft.revising && teammate && findRole(teammate.roleId, data.cloud?.packs) &&
+        revision && typeof revision === 'object' && (('answers' in revision) !== ('instruction' in revision)))
+      const body = clean(value)
+      const member = { ...teammate, engine: teammate.engine ?? profile.defaultEngine }
+      const questions = draft.questions ?? []
+      let guidance
+      if ('answers' in revision) {
+        requireValid(Array.isArray(revision.answers) && revision.answers.length === questions.length)
+        const answers = questions.flatMap(({ q }, i) => {
+          const a = learnedText(revision.answers[i], true)
+          return a ? [{ q, a }] : []
+        })
+        requireValid(answers.length)
+        guidance = { answers }
+      } else {
+        guidance = { instruction: learnedText(revision.instruction) }
+      }
+      await persist(() => {
+        draft.revising = true
+        delete draft.revisionFailure
+        if (guidance.answers) {
+          const at = host.now().toISOString()
+          profile.business = { ...profile.business,
+            notes: [...guidance.answers.map(answer => ({ ...answer, at })), ...(profile.business?.notes ?? [])].slice(0, noteLimit) }
+          delete draft.questions
+        }
+      })()
+      const current = () => office.drafts.find(d => d.id === id)!
+      try {
+        const task = office.tasks.find(task => task.id === draft.taskId)
+        const prompt = revisionPrompt(data, member, task, body, guidance)
+        const next = parseDraft(await ask(member, prompt, () => translate(profile.language, 'demoRevision'), profile.usePoints))
+        if (!next.body) throw new EngineError('engineEmpty')
+        await persist(() => {
+          const draft = current()
+          const previous = draft.versions ?? []
+          draft.versions = [...previous, draft.body, ...(body !== draft.body && !previous.includes(body) ? [body] : [])]
+            .slice(-versionLimit)
+          draft.body = next.body
+          draft.questions = next.questions
+          draft.status = 'new'
+          delete draft.revising
+        })()
+        return true
+      } catch (error) {
+        try {
+          await persist(() => {
+            const draft = current()
+            draft.revisionFailure = failure(member, error)
+            delete draft.revising
+          })()
+        } catch (writeError) {
+          delete current().revising
+          notify()
+          throw writeError
+        }
+        return false
+      }
+    },
+    saveBusiness: persist((value, originalNotes) => {
       requireValid(office.profile)
-      const business = validateBusiness(value)
+      let business = validateBusiness(value)
+      const current = office.profile.business?.notes
+      if (originalNotes !== undefined) {
+        requireValid(Array.isArray(originalNotes))
+        if (JSON.stringify(value.notes ?? []) !== JSON.stringify(originalNotes))
+          requireValid(JSON.stringify(current ?? []) === JSON.stringify(originalNotes))
+        else if (current) (business ??= {}).notes = current
+        else if (business) delete business.notes
+      } else if (current && !Object.hasOwn(value, 'notes')) (business ??= {}).notes = current
       if (business) office.profile.business = business
       else delete office.profile.business
     }),
@@ -359,6 +463,7 @@ export function createOffice(host: Host) {
         task,
         (member, prompt, demo) => ask(member, prompt, demo, usePoints),
         save,
+        draft => office.drafts.unshift(draft),
       ).catch(() => {
         task.status = 'problem'
         try {

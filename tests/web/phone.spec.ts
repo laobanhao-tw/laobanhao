@@ -294,3 +294,31 @@ test('business details fit both phone sizes and persist after closing settings',
     businessNudgeDismissed: true,
   })
 })
+
+test('owner questions and revision controls fit both short phone sizes', async ({ page }) => {
+  mock.draftLoop = true
+  mock.points = 1
+  await page.setViewportSize({ width: 390, height: 664 })
+  await setup(page, false)
+  await page.getByLabel('交代工作給助理', { exact: true }).fill(freeJob)
+  await button(page, '交給助理').click()
+  const drafts = page.locator('.phone-tabs').getByRole('button', { name: /^草稿/ })
+  await expect(drafts.locator('.question-count')).toHaveText('? 2')
+  await drafts.click()
+  const card = page.locator('aside .card')
+  const questions = card.getByRole('region', { name: '需要你回答' })
+  const revise = card.getByRole('textbox', { name: /^想怎麼改/ })
+  for (const [width, height] of [[390, 664], [360, 640]]) {
+    await page.setViewportSize({ width, height })
+    await expect(questions).toBeVisible()
+    await expect(revise).toBeVisible()
+    await layout(page)
+    expect(await card.evaluate(el => [...el.querySelectorAll('.draft-questions, .revise-field, fieldset')].every(
+      control => control.scrollWidth <= control.clientWidth + 1))).toBe(true)
+  }
+  await questions.getByRole('button', { name: /週六.*建議/ }).click()
+  await questions.getByRole('textbox', { name: /取貨地點在哪裡/ }).fill('市集入口')
+  await questions.getByRole('button', { name: '送出回答' }).click()
+  await expect(card.locator('.snippet')).toHaveText('週六開店，請到市集入口取貨。')
+  await expect(drafts.locator('.question-count')).toHaveCount(0)
+})

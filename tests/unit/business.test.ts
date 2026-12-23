@@ -120,7 +120,7 @@ it('uses saved facts in assistant, teammate and LINE requests and persists only 
   expect((await actions.read()).profile?.business).toBeUndefined()
   await actions.submit('請寫退貨草稿')
   await vi.waitFor(async () => expect((await actions.read()).tasks[0].status).toBe('done'))
-  expect(run.mock.calls.every(([, prompt]) => !prompt.includes('店家資料'))).toBe(true)
+  expect(run.mock.calls.every(([, prompt]) => !prompt.includes('<quoted-conversation>\n店家資料'))).toBe(true)
   run.mockClear()
   await actions.saveBusiness({ hours: '  週六 11:00 到 19:00  ' })
   const business = (await actions.read()).profile?.business

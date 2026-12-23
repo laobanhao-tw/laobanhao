@@ -1,5 +1,5 @@
 import type { Reading } from './screenshots'
-import type { Business } from './business'
+import type { Business, BusinessNote } from './business'
 import type { FinanceAction, FinanceView, MailIssue } from './finance'
 import type { DepositRow } from './deposits'
 import type { Account, CloudView } from './cloud'
@@ -66,7 +66,7 @@ export const instructionsLimit = 2000
 export const validModelName = (value: unknown): value is string =>
   typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}$/.test(value)
 export const hasModelChoice = (engine: Engine) => engine !== 'builtin' && engine !== 'demo'
-export type Hire = { name: string; roleId: string; engine?: Engine; model?: string; instructions?: string; screenshotInstructions?: [start: number, end: number]; look: Look }
+export type Hire = { name: string; roleId: string; engine?: Engine; model?: string; instructions?: string; screenshotInstructions?: [start: number, end: number]; memory?: string[]; look: Look }
 export type Member = Hire & { id: string; isAssistant: boolean; desk: Tile }
 export type Status = 'working' | 'done' | 'problem'
 export type Failure = {
@@ -91,6 +91,8 @@ export type Task = {
   summary: string
   failure?: Failure
 }
+export type OwnerQuestion = { q: string; options: string[]; suggested?: string }
+export type Revision = { instruction: string } | { answers: string[] }
 export type Draft = {
   id: string
   taskId: string
@@ -99,6 +101,10 @@ export type Draft = {
   body: string
   channel?: string
   status: 'new' | 'approved' | 'dismissed'
+  questions?: OwnerQuestion[]
+  versions?: string[]
+  revising?: boolean
+  revisionFailure?: Failure
 }
 export type Office = { profile: Profile | null; members: Member[]; furniture: Decoration[]; tasks: Task[]; drafts: Draft[] }
 export type UpdateState = {
@@ -152,11 +158,14 @@ export type API = {
   addFurniture(kind: Decoration['kind']): Promise<void>
   removeFurniture(id: string): Promise<void>
   move(id: string, tile: Tile): Promise<void>
-  saveBusiness(business: Business): Promise<void>
+  saveBusiness(business: Business, originalNotes?: BusinessNote[]): Promise<void>
   dismissBusinessNudge(): Promise<void>
   organizeBusiness(text: string): Promise<Business | undefined>
   see(input: Reading): Promise<{ text: string } | { error: Failure['kind'] | 'screenshotUnavailable' }>
   submit(text: string, screenshotText?: string): Promise<void>
+  reviseDraft(id: string, body: string, revision: Revision): Promise<boolean>
+  skipQuestions(id: string): Promise<void>
+  remember(id: string, rule: string): Promise<void>
   copyDraft(id: string, body: string): Promise<void>
   draft(id: string, body: string, status: Draft['status']): Promise<void>
   onChange(listener: (office: OfficeView) => void): () => void

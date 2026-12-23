@@ -27,6 +27,8 @@ export const code = 'HB-ABCD2-EFGH3-JKMN4'
 export const freeJob = '幫我整理春日雜貨店週末開店的準備工作。'
 export const freeDraft = '週末開店前，請核對收銀備用金和進貨單，再把限量果醬放到櫃檯。'
 export const packDraft = '想預訂週末的手工果醬嗎？請告訴我們口味、數量和取貨時間，我們確認庫存後會再回覆。'
+export const questionDraft = freeDraft + '\n【需要老闆回答】\n哪天開店？｜週六／週日｜建議：週六\n取貨地點在哪裡？'
+export const revisedDraft = '週六開店，請到市集入口取貨。'
 export const freeSummary = '開店準備清單已整理好，請先核對門市庫存。'
 export const packSummary = '果醬預訂回覆已寫好，請確認取貨時間再使用。'
 export const screenshotDraft = '取貨時間：週六下午 2 點'
@@ -40,6 +42,7 @@ export function cloudFake(origin: () => string) {
   let ownsPack = false
   let version = 1
   let accountsCreated = 0
+  let draftLoop = false
   let pointRefunds = 0
   const charges: string[] = []
   const packDownloads: number[] = []
@@ -99,13 +102,21 @@ export function cloudFake(origin: () => string) {
           const instruction = prompt.includes(preorder.prompt['zh-TW']) ? preorder.prompt['zh-TW'] : freeJob
           if (instruction !== freeJob && teammate.role !== shopRole.summary['zh-TW']) throw Error('Missing pack role in planner roster')
           text = JSON.stringify([{ to: teammate.id, instruction }])
+        } else if (draftLoop && prompt.includes('draft 是要重寫的素材')) {
+          const data = JSON.parse(prompt.split('<quoted-conversation>\n').at(-1)!.split('\n</quoted-conversation>')[0])
+          if (data.answers) {
+            if (data.answers[0]?.a !== '週六' || data.answers[1]?.a !== '市集入口') throw Error('Missing owner answers')
+            text = revisedDraft
+          } else {
+            text = data.instruction === '短一點' ? '週六開店。' : '週六見，歡迎來逛逛。'
+          }
         } else if (prompt.includes('Summarize in one sentence:')) {
           text = prompt.includes(packDraft) ? packSummary : freeSummary
         } else if (prompt.includes(preorder.prompt['zh-TW'])) {
           if (!prompt.includes(shopRole.instructions['zh-TW'])) throw Error('Missing pack role instructions')
           text = packDraft
         } else {
-          text = freeDraft
+          text = draftLoop ? questionDraft : freeDraft
         }
         const charged = point ? 'point' : 'free'
         charges.push(charged)
@@ -137,6 +148,7 @@ export function cloudFake(origin: () => string) {
     handle, request, line, charges, packDownloads, errors, dailyLimit,
     get accountsCreated() { return accountsCreated },
     get pointRefunds() { return pointRefunds },
+    set draftLoop(value: boolean) { draftLoop = value },
     set points(value: number) { points = value },
     set freeLeftToday(value: number) { freeLeftToday = value },
     set version(value: number) { version = value },

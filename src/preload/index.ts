@@ -25,12 +25,15 @@ const api: API = {
   addFurniture: (kind) => ipcRenderer.invoke('addFurniture', kind),
   removeFurniture: (id) => ipcRenderer.invoke('removeFurniture', id),
   move: (id, tile) => ipcRenderer.invoke('move', id, tile),
-  saveBusiness: business => ipcRenderer.invoke('saveBusiness', business),
+  saveBusiness: (business, original) => ipcRenderer.invoke('saveBusiness', business, original),
   dismissBusinessNudge: () => ipcRenderer.invoke('dismissBusinessNudge'),
   organizeBusiness: text => ipcRenderer.invoke('organizeBusiness', text),
   see: input => ipcRenderer.invoke('see', input),
   submit: (text, screenshotText) => ipcRenderer.invoke('submit', text, screenshotText),
   copyDraft: (id, body) => ipcRenderer.invoke('copyDraft', id, body),
+  reviseDraft: (id, body, revision) => ipcRenderer.invoke('reviseDraft', id, body, revision),
+  skipQuestions: id => ipcRenderer.invoke('skipQuestions', id),
+  remember: (id, rule) => ipcRenderer.invoke('remember', id, rule),
   draft: (id, body, status) => ipcRenderer.invoke('draft', id, body, status),
   onChange: (listener) => {
     const receive = (_: unknown, data: OfficeView) => listener(data)

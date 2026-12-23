@@ -1241,3 +1241,27 @@ dialog.wide:has(> .finance, > .finance-table) { width: min(1020px, 94vw); max-he
 }
 dialog:has(> .reading-plan) { width: min(480px, 92vw); height: fit-content; inset: 0; margin: auto; border-radius: 20px }
 .reading-plan { margin-bottom: 18px }
+
+.draft-questions, .revise-field, .remember-prompt, .learned-list { margin-block: 14px }
+.draft-questions {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px;
+}
+.draft-questions h3 { margin: 0 0 10px }
+.draft-questions fieldset, .learned-list fieldset { min-width: 0; border: 0; padding: 0; margin: 0 0 10px }
+.draft-questions legend { font-weight: 650; padding: 0; overflow-wrap: anywhere }
+.draft-options { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 6px }
+.draft-options button { min-width: 0; max-width: 100%; white-space: nowrap }
+.draft-questions .draft-options button { display: flex; align-items: center; gap: 6px; min-height: 44px }
+.draft-questions .draft-options button span { overflow: hidden; text-overflow: ellipsis }
+.draft-questions .draft-options small { flex: none; color: var(--teal) }
+.draft-questions input, .revise-field input, .remember-prompt input { width: 100%; min-width: 0 }
+.draft-questions .actions, .remember-prompt .actions { flex-wrap: wrap; margin-top: 8px }
+.revise-field { border-top: 1px solid var(--line); padding-top: 10px }
+.remember-prompt p, .memory-row p { margin: 0; overflow-wrap: anywhere }
+.memory-row { align-items: start; margin-top: 8px }
+.memory-row p, .memory-row input { flex: 1; min-width: 0 }
+.memory-row button, .learned-list button, .draft-questions .actions button { white-space: nowrap }
+.desk-questions { position: absolute; left: 5%; top: 5%; z-index: 4 }

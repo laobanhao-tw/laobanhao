@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { resolve } from 'node:path'
+import type { Draft, Revision } from '../../src/shared/model'
 import { cloudUrl } from '../../src/shared/cloud'
 import assistant from '../../resources/roles/assistant.json'
 import aftersales from '../../resources/roles/aftersales.json'
@@ -16,19 +17,21 @@ const roles = [assistant, aftersales, marketing, shopee, books]
 
 test.skip(process.env.LAOBANHAO_REAL !== '1', 'set LAOBANHAO_REAL=1')
 test('a real shop sets up its team and receives six kinds of drafts', async () => {
-  // ponytail: one network budget for the walk, including planning retries and summaries.
-  const budget = 30
+  // ponytail: keep the existing task budget and reserve one request per revision.
+  const taskBudget = 30
+  const budget = taskBudget + 2
   const duration = 15 * 60_000
   const deadline = Date.now() + duration
   test.setTimeout(duration + 15_000)
   let calls = 0
+  let revising = false
   const server = createServer(async (request, response) => {
     const path = request.url
     if (path !== '/api/accounts' && path !== '/api/account' && path !== '/api/work') {
       response.writeHead(404).end()
       return
     }
-    if (Date.now() >= deadline || (path === '/api/work' && calls >= budget)) {
+    if (Date.now() >= deadline || (path === '/api/work' && calls >= (revising ? budget : taskBudget))) {
       response.writeHead(503, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'busy' }))
       return
     }
@@ -62,7 +65,9 @@ test('a real shop sets up its team and receives six kinds of drafts', async () =
     elapsedMs: number
     error: string | null
   }[] = []
-  const save = () => writeFileSync('.cache/real-replies.json', JSON.stringify({ calls, errors, results }, null, 2))
+  const revisions: { draftId: string; questions?: Draft['questions']; answers?: string[]; instruction?: string;
+    before: string; revised: string | null; elapsedMs: number; error: string | null }[] = []
+  const save = () => writeFileSync('.cache/real-replies.json', JSON.stringify({ calls, errors, results, revisions }, null, 2))
   let app: ElectronApplication | undefined
   try {
     server.listen(0, '127.0.0.1')
@@ -125,6 +130,7 @@ test('a real shop sets up its team and receives six kinds of drafts', async () =
       await hire.getByRole('button', { name: '聘請夥伴', exact: true }).click()
       await expect(hire).toHaveCount(0)
     }
+    const read = () => page.evaluate(() => window.office.read())
     for (const task of [
       '幫我寫一則週末新品貼文，介紹青釉茶壺。',
       '客人問星期六營業到幾點，可以到店取貨嗎？請擬一段回覆。',
@@ -133,13 +139,12 @@ test('a real shop sets up its team and receives six kinds of drafts', async () =
       '列出雙11促銷的三項準備工作。',
       'Write a short English reply to a tourist asking whether we ship overseas.',
     ]) {
-      if (calls >= budget || Date.now() >= deadline) {
+      if (calls >= taskBudget || Date.now() >= deadline) {
         errors.push('Reply or time budget reached')
         break
       }
       const start = Date.now()
       const result: (typeof results)[number] = { task, delegatedTo: [], drafts: [], elapsedMs: 0, error: null }
-      const read = () => page.evaluate(() => window.office.read())
       const previous = (await read()).tasks[0]?.id
       try {
         await page.getByLabel('交代工作給助理', { exact: true }).fill(task)
@@ -168,6 +173,45 @@ test('a real shop sets up its team and receives six kinds of drafts', async () =
       results.push(result)
       save()
     }
+    async function revise(draft: Draft, revision: Revision) {
+      const start = Date.now()
+      const entry: (typeof revisions)[number] = {
+        draftId: draft.id, questions: draft.questions, ...revision,
+        before: draft.body, revised: null, elapsedMs: 0, error: null,
+      }
+      try {
+        const ok = await page.evaluate(({ id, body, revision }) => window.office.reviseDraft(id, body, revision),
+          { id: draft.id, body: draft.body, revision })
+        const revised = (await read()).drafts.find(current => current.id === draft.id)!
+        if (ok) entry.revised = revised.body
+        else entry.error = revised.revisionFailure?.kind ?? 'Revision failed'
+      } catch (error) {
+        entry.error = error instanceof Error ? error.message : String(error)
+      }
+      entry.elapsedMs = Date.now() - start
+      revisions.push(entry)
+      save()
+    }
+    revising = true
+    const drafts = (await read()).drafts
+    const withQuestions = drafts.slice().reverse().find(draft => draft.questions?.length)
+    if (withQuestions?.questions) {
+      const known: [RegExp, string][] = [
+        [/海外|國外|運送|出貨|寄送|宅配|取貨|ship|deliver|pickup/i, '可在營業時間到店取貨，也可選台灣本島宅配。'],
+        [/營業|幾點|時間|hours|time/i, '週二到週日 11:00 到 19:00，週一公休。'],
+        [/退|取消|return|refund/i, '網購有 7 天鑑賞期。收到商品後請先透過 LINE 聯絡我們。'],
+        [/價格|茶杯|茶壺|茶盤|price/i, '白瓷茶杯 NT$380、青釉茶壺 NT$1,280、手作茶盤 NT$720。'],
+        [/付款|pay/i, '銀行轉帳或貨到付款。'],
+        [/語氣|tone/i, '親切'],
+        [/下單|聯絡|訂購|contact|order/i, '從 LINE 預訂或到蝦皮賣場下單。'],
+      ]
+      const answers = withQuestions.questions.map(({ q }) =>
+        known.find(([pattern]) => pattern.test(q))?.[1] ?? '這項目前還未提供，請標「待確認」。')
+      await revise(withQuestions, { answers })
+    }
+    const current = (await read()).drafts
+    const selected = current.find(draft => draft.id !== withQuestions?.id) ?? current[0]
+    if (selected) await revise(selected, { instruction: '短一點，不要用驚嘆號' })
   } finally {
     save()
     try {

@@ -557,7 +557,7 @@ export function lineClient(root: string, storage: Storage, cloud: Cloud, relayBa
         Object.assign(c, { holding, links, automatic })
         save(c)
       } else if (a.type === 'broadcast') {
-        const draft = office().drafts.find(d => d.id === a.id && d.status === 'approved')
+        const draft = office().drafts.find(d => d.id === a.id && d.status === 'approved' && !d.revising)
         if (!c.active || c.paused) return 'linePaused'
         if (!draft || draft.body !== a.text || !validText(a.text) || sending.has(a.id)) return 'lineInvalid'
         if (left === 0) return 'lineQuotaError'

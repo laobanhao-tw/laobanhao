@@ -3,6 +3,7 @@ import {
   claudeModels, engines, hasModelChoice, instructionsLimit, remainingSeats, shirts, validModelName,
   type Availability, type Engine, type Hire, type Member, type Profile,
 } from '../shared/model'
+import { learnedTextLimit, memoryLimit } from '../shared/business'
 import { findRole } from '../shared/roles'
 import { bookkeeper } from '../shared/finance'
 import { openFinance } from './Finance'
@@ -20,6 +21,8 @@ export function Editor({ member, profile, close }: { member?: Member; profile: P
     roleId: '',
     look: { seed: freshSeed(office.members.map(m => m.look.seed)), shirt: shirts[1] },
   })
+  const [rule, setRule] = useState('')
+  const memory = data.memory ?? []
   const [available, setAvailable] = useState<Availability>()
   const [nextRole, ask] = useState<string>()
   const [saving, setSaving] = useState(false)
@@ -144,6 +147,23 @@ export function Editor({ member, profile, close }: { member?: Member; profile: P
               </div>
             </>
           ) : <p className="hint">{t('pickWork')}</p>}
+          {job && <section className="learned-list">
+            <h4>{t('teammateMemory')}</h4>
+            {memory.map((text, i) => (
+              <div className="row memory-row" key={i}>
+                <p>{text}</p>
+                <button className="small" onClick={() => set({ ...data, memory: memory.filter((_, j) => i !== j) })}>
+                  {t('deleteMemory')}
+                </button>
+              </div>
+            ))}
+            <div className="row memory-row">
+              <input value={rule} maxLength={learnedTextLimit} aria-label={t('memoryInput')}
+                placeholder={t('memoryInput')} onChange={event => setRule(event.target.value)} />
+              <button className="small" disabled={!rule.trim() || memory.length >= memoryLimit}
+                onClick={() => { set({ ...data, memory: [...memory, rule] }); setRule('') }}>{t('addMemory')}</button>
+            </div>
+          </section>}
         </section>
       </div>
       <footer>

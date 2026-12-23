@@ -9,7 +9,7 @@ import { DepartmentIcon } from '../DepartmentIcon'
 import { departments, isDepartment } from '../../shared/departments'
 import { Teammate } from './Teammate'
 import { findRole } from '../../shared/roles'
-import { furnishings, type Decoration, type Member, type Task, type Tile } from '../../shared/model'
+import { furnishings, type Decoration, type Draft, type Member, type Task, type Tile } from '../../shared/model'
 import { act, t, useOffice } from '../state'
 
 function status(m: Member, task?: Task) {
@@ -31,11 +31,13 @@ const arrows: Record<string, number[]> = {
 export function Floor({
   members,
   furniture,
+  drafts,
   task,
   edit,
 }: {
   members: Member[]
   furniture: Decoration[]
+  drafts: Draft[]
   task?: Task
   edit: (m: Member) => void
 }) {
@@ -195,6 +197,8 @@ export function Floor({
             {target && <div className="target" style={cell(target)} />}
             {members.map((m, index) => {
               const s = status(m, task)
+              const questions = drafts.reduce((count, draft) =>
+                count + (draft.memberId === m.id ? draft.questions?.length ?? 0 : 0), 0)
               const role = findRole(m.roleId, packs)
               const job = role?.name[lang] ?? m.name
               const department = role && !m.isAssistant && isDepartment(role.department) ? role.department : undefined
@@ -231,6 +235,9 @@ export function Floor({
                   </DeskArt>
                   {m.id === keeper?.id && !!review && <span className="finance-count"
                     title={t('financeCount', { count: review })}>{review}</span>}
+                  {!!questions && <span className="desk-questions count" title={t('openQuestionCount', { count: questions })}>
+                    <span aria-hidden="true">? </span>{questions}
+                  </span>}
                   <span className="plate">
                     {department && <DepartmentIcon department={department} />}
                     <b>{m.name}</b>
