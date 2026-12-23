@@ -1,3 +1,4 @@
+import type { Reading } from './screenshots'
 import type { Business } from './business'
 import type { FinanceAction, FinanceView, MailIssue } from './finance'
 import type { DepositRow } from './deposits'
@@ -71,7 +72,7 @@ export type Status = 'working' | 'done' | 'problem'
 export type Failure = {
   engine: Engine
   kind: 'engineMissing' | 'engineSignIn' | 'engineProvider' | 'engineTimeout' | 'engineEmpty' | 'engineKey'
-    | 'allowanceAccount' | 'allowanceGlobal' | 'cloudBusy' | 'tooLong' | 'badCode' | 'redeemSlow'
+    | 'paidOnly' | 'allowanceAccount' | 'allowanceGlobal' | 'cloudBusy' | 'tooLong' | 'badCode' | 'redeemSlow'
 }
 export type Step = {
   memberId: string
@@ -154,7 +155,7 @@ export type API = {
   saveBusiness(business: Business): Promise<void>
   dismissBusinessNudge(): Promise<void>
   organizeBusiness(text: string): Promise<Business | undefined>
-  see(images: string[]): Promise<{ text: string } | { error: Failure['kind'] | 'screenshotUnavailable' }>
+  see(input: Reading): Promise<{ text: string } | { error: Failure['kind'] | 'screenshotUnavailable' }>
   submit(text: string, screenshotText?: string): Promise<void>
   copyDraft(id: string, body: string): Promise<void>
   draft(id: string, body: string, status: Draft['status']): Promise<void>

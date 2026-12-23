@@ -1,4 +1,5 @@
 import type { RequestListener } from 'node:http'
+import { validReading } from '../src/shared/screenshots'
 import { fakeLine } from './lineFake'
 
 const bilingual = (zh: string, en: string) => ({ 'zh-TW': zh, en })
@@ -44,6 +45,7 @@ export function cloudFake(origin: () => string) {
   const packDownloads: number[] = []
   const errors: string[] = []
   const account = () => ({
+    reading: points > 0 || (ownsPack && freeLeftToday > 0),
     freeLeftToday, freeDailyLimit: dailyLimit, points, seats: ownsPack ? 4 : undefined,
     packs: ownsPack ? [{ id: pack.id, version, name: pack.name }] : [],
   })
@@ -70,10 +72,13 @@ export function cloudFake(origin: () => string) {
         return send(200, account())
       }
       if (route === 'POST /api/work') {
-        const { prompt, usePoints, images } = JSON.parse(raw) as { prompt: string; usePoints?: boolean; images?: string[] }
+        const { prompt, usePoints, images, files } = JSON.parse(raw) as { prompt: string; usePoints?: boolean; images?: string[]; files?: string[] }
+        const reading = images !== undefined || files !== undefined
+        if (reading && !account().reading) return send(402, { error: 'paid_only' })
+        if (reading && !validReading({ images, files })) return send(400, { error: 'bad_request' })
         if (freeLeftToday === 0 && points === 0)
           return send(402, { error: 'no_allowance', reason: 'account', resetAt: '2030-01-02T00:00:00+08:00' })
-        const point = points > 0 && (usePoints === true || freeLeftToday === 0)
+        const point = points > 0 && (usePoints === true || freeLeftToday === 0 || (reading && !ownsPack))
         if (point) points--
         else freeLeftToday--
         if (prompt.includes(busyJob)) {
@@ -85,7 +90,7 @@ export function cloudFake(origin: () => string) {
         }
         let text: string
         const roster = prompt.split('\n').find(line => line.startsWith('[{"id":'))
-        if (images?.length && images.every(image => image.startsWith('data:image/jpeg;base64,'))) {
+        if (reading) {
           text = screenshotDraft
         } else if (prompt.startsWith('整理店家的原始資料。')) {
           text = '營業或回覆時間：週六 11:00 到 19:00\n付款方式：銀行轉帳'
@@ -132,6 +137,7 @@ export function cloudFake(origin: () => string) {
     handle, request, line, charges, packDownloads, errors, dailyLimit,
     get accountsCreated() { return accountsCreated },
     get pointRefunds() { return pointRefunds },
+    set points(value: number) { points = value },
     set freeLeftToday(value: number) { freeLeftToday = value },
     set version(value: number) { version = value },
   }

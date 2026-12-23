@@ -1,20 +1,63 @@
 import { useEffect, useRef, useState, type ComponentProps, type ClipboardEvent, type DragEvent } from 'react'
 import type { Key } from '../shared/i18n'
-import { imageTypes } from '../shared/screenshots'
-import { fileError, insertScreenshot, resizeScreenshot } from './screenshotInput'
-import { t, useOffice } from './state'
+import { Points } from './Cloud'
+import { Modal } from './Controls'
+import { accepted, fileError, fileKind, insertScreenshot, prepareFile } from './screenshotInput'
+import { act, t, useOffice } from './state'
 
 type Message = { key: Key; engine?: 'builtin' }
 const message = (key: Key, engine?: 'builtin'): Message => ({ key, engine })
-export const resizeFailure = (reason: unknown): Message =>
-  message(reason === 'screenshotLarge' ? 'screenshotLarge' : 'screenshotFailed')
+const locked = () => useOffice.setState({ readingDialog: 'locked' })
 
-export async function readScreenshots(images: string[]) {
+export function ReadingDialog() {
+  const dialog = useOffice(s => s.readingDialog)
+  const profile = useOffice(s => s.data?.profile)
+  if (!dialog || !profile) return null
+  const close = () => useOffice.setState({ readingDialog: undefined })
+  if (dialog === 'points') return (
+    <Modal title={t('pointsPacks')} close={close}>
+      <Points standalone value={!!profile.usePoints} change={value => void act(window.office.settings(profile.language, profile.defaultEngine, value))} />
+    </Modal>
+  )
+  return (
+    <Modal title={t('paidOnly')} close={close}>
+      <p className="reading-plan">{t('readingPlan')}</p>
+      <footer>
+        <button type="button" onClick={close}>{t('readingText')}</button>
+        <button type="button" className="primary" onClick={() => useOffice.setState({ readingDialog: 'points' })}>
+          {t('readingOptions')}
+        </button>
+      </footer>
+    </Modal>
+  )
+}
+
+export async function readAttachments(files: File[], thumbnail?: (jpeg: string) => void) {
   try {
-    const result = await window.office.see(images)
-    return 'error' in result ? { issue: message(result.error, 'builtin') } : { text: result.text }
-  } catch {
-    return { issue: message('screenshotFailed') }
+    const english = useOffice.getState().lang === 'en'
+    const parts = await Promise.all(files.map(file => prepareFile(file, english)))
+    const images = parts.flatMap(part => part.jpeg ?? [])
+    const pdfs = parts.flatMap(part => part.pdf ?? [])
+    let remote = ''
+    if (images.length || pdfs.length) {
+      if (images.length) thumbnail?.(images[0])
+      const result = await window.office.see({ images, files: pdfs })
+      if ('error' in result) {
+        if (result.error === 'paidOnly') locked()
+        return { issue: message(result.error, 'builtin') }
+      }
+      remote = result.text
+    }
+    // One transcription covers the whole remote batch. Insert it at the first remote file.
+    const text = parts.map(part => {
+      if (part.text) return part.text
+      const transcript = remote
+      remote = ''
+      return transcript
+    }).filter(Boolean).join('\n\n')
+    return { text }
+  } catch (reason) {
+    return { issue: message(reason === 'screenshotLarge' || reason === 'fileUnreadable' ? reason : 'screenshotFailed') }
   }
 }
 
@@ -23,7 +66,6 @@ export function useScreenshotPicker(add: (files: File[]) => void, disabled?: boo
   const [online, setOnline] = useState(navigator.onLine)
   const [issue, setIssue] = useState<Message>()
   const [source, setSource] = useState(false)
-  const unavailable = !canSee || !online
   const input = useRef<HTMLInputElement>(null)
   const camera = useRef<HTMLInputElement>(null)
   useEffect(() => {
@@ -37,7 +79,9 @@ export function useScreenshotPicker(add: (files: File[]) => void, disabled?: boo
   }, [])
   function receive(files: File[]) {
     if (!files.length || disabled) return
-    if (unavailable) return setIssue(message('screenshotUnavailable'))
+    if (!canSee) return locked()
+    if (!online && files.some(file => ['image', 'pdf'].includes(fileKind(file) ?? '')))
+      return setIssue(message('screenshotUnavailable'))
     const error = fileError(files)
     setIssue(error ? message(error) : undefined)
     if (!error) add(files)
@@ -46,7 +90,7 @@ export function useScreenshotPicker(add: (files: File[]) => void, disabled?: boo
     issue, setIssue,
     area: {
       onPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
-        const files = Array.from(event.clipboardData.files).filter(file => file.type.startsWith('image/'))
+        const files = Array.from(event.clipboardData.files)
         if (!files.length) return
         event.preventDefault()
         receive(files)
@@ -63,12 +107,13 @@ export function useScreenshotPicker(add: (files: File[]) => void, disabled?: boo
     },
     controls: (
       <div className="screenshot-tools">
-        <button type="button" className="small" disabled={unavailable || disabled}
+        <button type="button" className="small" disabled={disabled}
           onClick={() => {
+            if (!canSee) return locked()
             if (matchMedia('(pointer: coarse)').matches) setSource(!source)
             else input.current?.click()
-          }}>{t('screenshotAdd')}</button>
-        {source && !unavailable && !disabled && (
+          }}>{!canSee && <span aria-hidden="true">🔒</span>}{t('screenshotAdd')}</button>
+        {source && canSee && !disabled && (
           <div className="actions">
             <button type="button" className="small" onClick={() => { input.current?.click(); setSource(false) }}>{t('screenshotLibrary')}</button>
             <button type="button" className="small" onClick={() => { camera.current?.click(); setSource(false) }}>{t('screenshotCamera')}</button>
@@ -76,14 +121,14 @@ export function useScreenshotPicker(add: (files: File[]) => void, disabled?: boo
         )}
         {[input, camera].map((ref, index) => (
           <input key={index} type="file" hidden ref={ref} multiple={index === 0}
-            capture={index === 1 ? 'environment' : undefined} accept={imageTypes.join(',')}
+            capture={index === 1 ? 'environment' : undefined} accept={index === 1 ? 'image/*' : accepted.join(',')}
             onChange={event => {
               receive(Array.from(event.currentTarget.files ?? []))
               event.currentTarget.value = ''
             }} />
         ))}
-        <p className="hint">{t('screenshotPrivacy')}</p>
-        {unavailable && <p className="hint">{t('screenshotUnavailable')}</p>}
+        <p className="hint">{t(canSee ? 'screenshotPrivacy' : 'readingLocked')}</p>
+        {canSee && !online && <p className="hint">{t('screenshotUnavailable')}</p>}
         <ScreenshotIssue issue={issue} />
       </div>
     ),
@@ -120,8 +165,8 @@ export function ScreenshotArea({ value, maxLength, change, ...props }: Screensho
     active.current = true
     setReading(true)
     try {
-      const result = await readScreenshots(await Promise.all(files.map(resizeScreenshot)))
-      if (result.issue) return picker.setIssue(result.issue)
+      const result = await readAttachments(files)
+      if (result.issue) return picker.setIssue(result.issue.key === 'paidOnly' ? undefined : result.issue)
       const area = ref.current
       if (!area) return
       const unchanged = area.value === original
@@ -133,8 +178,8 @@ export function ScreenshotArea({ value, maxLength, change, ...props }: Screensho
         update.current(inserted.value, { start: from, end: to, caret: inserted.caret })
       }
       if (inserted.truncated) picker.setIssue(message('screenshotTruncated'))
-    } catch (reason) {
-      picker.setIssue(resizeFailure(reason))
+    } catch {
+      picker.setIssue(message('screenshotFailed'))
     } finally {
       active.current = false
       setReading(false)

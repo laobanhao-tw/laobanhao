@@ -1226,6 +1226,11 @@ dialog.wide:has(> .finance, > .finance-table) { width: min(1020px, 94vw); max-he
 .screenshot-tools { margin-top: 6px; min-width: 0 }
 .screenshot-tools p { margin: 4px 0 0 }
 .screenshot-list { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0 }
-.screenshot-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0 }
+.screenshot-list li {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0;
+  padding: 4px 8px; background: var(--mint); border-radius: 12px; overflow-wrap: anywhere;
+}
 .screenshot-list img { width: 48px; height: 36px; object-fit: contain; border-radius: 5px }
 .screenshot-text { white-space: pre-wrap; overflow-wrap: anywhere }
+dialog:has(> .reading-plan) { width: min(480px, 92vw); height: fit-content; inset: 0; margin: auto; border-radius: 20px }
+.reading-plan { margin-bottom: 18px }

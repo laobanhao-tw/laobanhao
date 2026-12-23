@@ -201,6 +201,14 @@ test('default office fits short phones without scrolling', async ({ page }) => {
   await expect(page.locator('.desk')).toHaveCount(4)
   for (const [width, height] of [[390, 664], [360, 640]]) {
     await page.setViewportSize({ width, height })
+    await button(page, '加入圖片或檔案').click()
+    const gate = page.getByRole('dialog', { name: '圖片和檔案是加值功能' })
+    await expect(gate).toBeVisible()
+    await expect(gate.getByRole('button', { name: '看看點數和方案' })).toBeInViewport()
+    await layout(page)
+    await button(page, '先用文字').click()
+    await expect(gate).toHaveCount(0)
+    expect(mock.accountsCreated).toBe(0)
     // The worst ordinary case: a status line under the composer heading.
     await page.evaluate(() => {
       const line = Object.assign(document.createElement('p'), { className: 'summary', textContent: '今天的免費次數已用完' })

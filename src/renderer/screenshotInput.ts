@@ -1,9 +1,53 @@
 import type { Key } from '../shared/i18n'
-import { imageBytes, imageCount, imageSide, imageTypes, jpegPrefix, validJpeg } from '../shared/screenshots'
+import { readOfficeFile, readTextFile, textBytes } from '../shared/officeFiles'
+import { imageBytes, imageCount, imageSide, imageTypes, jpegPrefix, pdfBytes, pdfCount, screenshotTextLimit, validJpeg, validPdf } from '../shared/screenshots'
 
-export function fileError(files: Pick<File, 'type'>[]): Key | undefined {
-  if (files.length > imageCount) return 'screenshotCount'
-  if (files.some(file => !imageTypes.includes(file.type))) return 'screenshotTypes'
+export const accepted = [...imageTypes, '.pdf', '.docx', '.xlsx', '.txt', '.csv', '.md']
+type Source = Pick<File, 'type'> & Partial<Pick<File, 'name' | 'size'>>
+export function fileKind(file: Source) {
+  const ext = file.name?.toLowerCase().match(/\.[^.]+$/)?.[0]
+  if (imageTypes.includes(file.type)) return 'image'
+  if (ext === '.pdf' || file.type === 'application/pdf') return 'pdf'
+  if (ext === '.docx' || ext === '.xlsx') return ext === '.docx' ? 'docx' : 'xlsx'
+  if (ext && ['.txt', '.csv', '.md'].includes(ext)) return 'text'
+}
+
+export function fileError(files: Source[]): Key | undefined {
+  if (files.length > imageCount || files.filter(file => fileKind(file) === 'pdf').length > pdfCount) return 'screenshotCount'
+  for (const file of files) {
+    const kind = fileKind(file)
+    if (!kind) return 'screenshotTypes'
+    if (file.size && ((kind === 'pdf' && file.size > pdfBytes) || (kind === 'text' && file.size > textBytes))) return 'fileLarge'
+  }
+}
+
+export async function prepareFile(file: File, english: boolean): Promise<{ jpeg?: string; pdf?: string; text?: string }> {
+  const kind = fileKind(file)
+  if (kind === 'image') return { jpeg: await resizeScreenshot(file) }
+  try {
+    if (kind === 'pdf') {
+      const pdf = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(String(reader.result))
+        reader.onerror = reader.onabort = reject
+        reader.readAsDataURL(file.slice(0, file.size, 'application/pdf'))
+      })
+      if (!validPdf(pdf)) throw Error()
+      return { pdf }
+    }
+    if (!kind) throw Error()
+    const text = kind === 'text' ? await readTextFile(file) : await readOfficeFile(file, kind, english)
+    if (!text.trim()) throw Error()
+    return { text: text.replace(/\r\n?/g, '\n') }
+  } catch {
+    throw 'fileUnreadable'
+  }
+}
+
+export function attachmentText(items: { name: string; text?: string }[]) {
+  const full = items.flatMap(item => item.text ? [item.name + '\n' + item.text] : []).join('\n\n')
+  const text = full.slice(0, screenshotTextLimit).replace(/[\ud800-\udbff]$/, '')
+  return { text, truncated: text.length < full.length }
 }
 
 export async function resizeScreenshot(file: File) {

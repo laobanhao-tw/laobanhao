@@ -1,4 +1,5 @@
 import { BusinessDialog } from './Business'
+import { ReadingDialog } from './Screenshots'
 import { useTaskScreenshots } from './TaskScreenshots'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -117,16 +118,16 @@ function History({ data, close }: { data: Office } & Close) {
             <small>{t(task.status)}</small>
           </div>
           <h3>{task.text}</h3>
+          {task.screenshotText && <>
+            <h4>{t('screenshotContents')}</h4>
+            <p className="screenshot-text">{task.screenshotText}</p>
+          </>}
           {task.steps.map((step, i) => (
             <section key={i}>
               <strong>{data.members.find((m) => m.id === step.memberId)?.name}</strong> · {t(step.status)}
               <p>{step.instruction}</p>
               {step.failure && <Problem failure={step.failure} />}
               <div className="body">{step.result}</div>
-          {task.screenshotText && <>
-            <h4>{t('screenshotContents')}</h4>
-            <p className="screenshot-text">{task.screenshotText}</p>
-          </>}
             </section>
           ))}
           {task.summary && (
@@ -479,6 +480,7 @@ function App() {
     <>
       {data && (data.profile ? <Desktop data={data} /> : <Setup />)}
       {web && <ReloadBar />}
+      <ReadingDialog />
       <Errors />
     </>
   )

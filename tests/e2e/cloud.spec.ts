@@ -5,6 +5,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { resolve } from 'node:path'
 import { channelId, answer, refund, refundDraft, routine, secret } from '../lineFake'
+import { archive, excel, word } from '../officeArchive'
 import { expectClearFloor } from './geometry'
 import { shirts } from '../../src/shared/model'
 import { screenshotDraft, cloudFake, pack, shopRole, preorder, updatedTitle, code, freeJob, freeDraft, freeSummary, packDraft, packSummary, busyJob } from '../cloudFake'
@@ -290,7 +291,7 @@ test('use built-in AI, redeem points and a pack, and reopen with the updated pac
   expect(errors).toEqual([])
 })
 
-test('fills business details and reads screenshots in the teammate form and task box', async () => {
+test('gates free attachments and reads paid pictures and files into business details, teammate instructions and tasks', async () => {
   let url: string
   const mock = cloudFake(() => url)
   const server = createServer(mock.handle)
@@ -310,35 +311,76 @@ test('fills business details and reads screenshots in the teammate form and task
     page.on('pageerror', error => errors.push(error.message))
     const button = (name: string) => page.getByRole('button', { name, exact: true })
     const read = () => page.evaluate(() => window.office.read())
-    const png = readFileSync('src/web/public/icon-192.png')
-    const paste = (area: ReturnType<Page['getByLabel']>) => area.evaluate((node, bytes) => {
-      const data = new DataTransfer()
-      data.items.add(new File([new Uint8Array(bytes)], 'shop.png', { type: 'image/png' }))
-      node.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
-    }, Array.from(png))
+    const picture = { name: 'shop.png', mimeType: 'image/png', buffer: readFileSync('src/web/public/icon-192.png') }
+    const pdf = { name: '取貨單.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') }
+    const docx = { name: '價目表.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: await archive(word, true) }
+    const xlsx = { name: '庫存.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: await archive(excel) }
+    const paste = (area: ReturnType<Page['getByLabel']>, file = picture, drop = false) =>
+      area.evaluate((node, { bytes, name, type, drop }) => {
+        const data = new DataTransfer()
+        data.items.add(new File([new Uint8Array(bytes)], name, { type }))
+        const options = { bubbles: true, cancelable: true }
+        node.dispatchEvent(drop ? new DragEvent('drop', { ...options, dataTransfer: data }) :
+          new ClipboardEvent('paste', { ...options, clipboardData: data }))
+      }, { bytes: Array.from(file.buffer), name: file.name, type: file.mimeType, drop })
     await page.evaluate(async ({ shirts }) => {
       await window.office.setup({
         ownerName: '明美', businessName: '春日雜貨店', businessKind: 'retail', language: 'zh-TW', defaultEngine: 'builtin',
       }, [{ roleId: 'assistant', name: '米米', look: { seed: 27, shirt: shirts[0] } }])
       await window.office.account()
     }, { shirts })
+    const box = page.getByLabel('交代工作給助理', { exact: true })
+    const gate = page.getByRole('dialog', { name: '圖片和檔案是加值功能' })
+    await box.fill(freeJob)
+    await button('加入圖片或檔案').click()
+    await expect(gate).toBeVisible()
+    if (screenshots) await page.screenshot({ path: 'docs/screenshots/paid-reading.png' })
+    await button('看看點數和方案').click()
+    const points = page.getByRole('dialog', { name: '點數與擴充包' })
+    await expect(points.locator('dd').last()).toHaveText('0')
+    await points.getByRole('button', { name: '關閉' }).click()
+    for (const drop of [false, true]) {
+      await paste(box, drop ? docx : picture, drop)
+      await expect(gate).toBeVisible()
+      await button('先用文字').click()
+      await expect(box).toHaveValue(freeJob)
+      await expect(page.locator('.screenshot-list')).toHaveCount(0)
+    }
+    expect(mock.charges).toEqual([])
+    await button('交給助理').click()
+    await expect.poll(async () => (await read()).tasks[0]?.status).toBe('done')
+    expect(mock.charges).toEqual(['free', 'free', 'free'])
+    mock.points = 10
     await button('設定').click()
     const settings = page.getByRole('dialog', { name: '設定' })
+    const balance = page.locator('.points dd').last()
+    await expect(balance).toHaveText('10')
     await settings.getByRole('button', { name: '店家資料', exact: true }).click()
     const business = page.getByRole('dialog', { name: '店家資料' })
     await business.getByLabel('營業或回覆時間').fill('週五和週六營業')
-    await business.getByLabel('主要商品或服務與價格').fill('手作茶杯 NT$380')
+    const products = business.getByLabel('主要商品或服務與價格')
+    await products.fill('手作茶杯 NT$380')
+    await paste(products)
+    await expect(products).toHaveValue('手作茶杯 NT$380' + screenshotDraft)
+    await expect(balance).toHaveText('9')
+    await paste(products, pdf, true)
+    await expect(products).toHaveValue('手作茶杯 NT$380' + screenshotDraft.repeat(2))
+    await expect(balance).toHaveText('8')
+    await products.locator('..').locator('input[multiple]').setInputFiles([docx, xlsx])
+    await expect(products).toHaveValue(/茶杯 & 茶壺[\s\S]*【工作表：價格 & 庫存】[\s\S]*手作茶杯\t藍色\t380.00/)
+    await expect(balance).toHaveText('8')
+    const savedProducts = await products.inputValue()
     await business.getByRole('textbox', { name: /^把手邊有的資料貼上來/ }).fill('手作茶杯 380 元，週六 11 點到 19 點，接受銀行轉帳')
     await business.getByRole('button', { name: '幫我整理', exact: true }).click()
     await expect(business.getByText('待你確認', { exact: true })).toHaveCount(2)
     await expect(business.getByLabel('營業或回覆時間')).toHaveValue('週五和週六營業')
-    await business.locator('.business-input').filter({ has: business.getByLabel('付款方式') })
+    await business.locator('.business-input').filter({ has: page.getByLabel('付款方式') })
       .getByRole('button', { name: '採用這個建議' }).click()
     await expect(business.getByLabel('付款方式')).toHaveValue('銀行轉帳')
     if (screenshots) await page.screenshot({ path: 'docs/screenshots/business-facts.png' })
     await business.getByRole('button', { name: '儲存', exact: true }).click()
     await expect.poll(async () => (await read()).profile?.business)
-      .toEqual({ hours: '週五和週六營業', products: '手作茶杯 NT$380', payment: '銀行轉帳' })
+      .toEqual({ hours: '週五和週六營業', products: savedProducts, payment: '銀行轉帳' })
     await settings.getByRole('button', { name: '關閉', exact: true }).click()
     await button('聘請夥伴').click()
     const hire = page.getByRole('dialog', { name: '聘請夥伴' })
@@ -353,21 +395,37 @@ test('fills business details and reads screenshots in the teammate form and task
     await hire.getByRole('button', { name: '聘請夥伴', exact: true }).click()
     await expect(hire).toHaveCount(0)
 
-    const box = page.getByLabel('交代工作給助理', { exact: true })
     await box.fill('幫我回覆客人的取貨問題。')
     await paste(box)
-    await expect(page.locator('.screenshot-list img')).toHaveCount(1)
-    await expect(page.locator('.screenshot-list')).toContainText('已讀取')
-    if (screenshots) await page.screenshot({ path: 'docs/screenshots/task-screenshot.png' })
-    expect(mock.charges).toHaveLength(3)
+    const list = page.locator('.screenshot-list')
+    await expect(list.locator('img')).toHaveCount(1)
+    await expect(list).toContainText('已讀取')
+    await expect.poll(async () => (await read()).cloud?.account?.points).toBe(5)
+    await paste(box, pdf)
+    await expect(list.getByText('已讀取', { exact: true })).toHaveCount(2)
+    if (screenshots) await page.screenshot({ path: 'docs/screenshots/task-files.png' })
+    const chooser = page.waitForEvent('filechooser')
+    await button('加入圖片或檔案').click()
+    await (await chooser).setFiles([docx, xlsx])
+    await expect(list.getByText('已讀取', { exact: true })).toHaveCount(4)
+    expect((await read()).cloud?.account?.points).toBe(4)
+    expect(mock.charges.slice(3)).toEqual(Array(6).fill('point'))
+    mock.points = 0
+    await paste(box, pdf)
+    await expect(gate).toBeVisible()
+    await button('先用文字').click()
+    await expect(list.locator('li')).toHaveCount(4)
     await page.evaluate(() => window.office.settings('zh-TW', 'demo'))
     await button('交給助理').click()
     await expect.poll(async () => (await read()).tasks[0]?.status).toBe('done')
     await button('工作紀錄').click()
     const history = page.getByRole('dialog', { name: '工作紀錄' })
-    await expect(history).toContainText('附圖內容')
+    await expect(history.getByRole('heading', { name: '附件內容' })).toHaveCount(1)
+    for (const file of [picture, pdf, docx, xlsx]) await expect(history).toContainText(file.name)
+    await expect(history).toContainText('茶杯 & 茶壺')
+    await expect(history).toContainText('【工作表：價格 & 庫存】')
     await expect(history).toContainText(screenshotDraft)
-    expect(JSON.stringify(await read())).not.toContain('data:image')
+    expect(JSON.stringify(await read())).not.toContain('base64,')
     expect([...errors, ...mock.errors]).toEqual([])
   } finally {
     try { await app?.close() } finally {

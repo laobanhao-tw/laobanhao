@@ -19,7 +19,7 @@ export interface Host {
   detect: API['detect']
   saveKey?: API['saveKey']
   engines?: readonly Engine[]
-  cloud?: Pick<ReturnType<typeof connect>, 'seats' | 'hasAccount' | 'account' | 'redeem' | 'pack' | 'work'> & Partial<Pick<ReturnType<typeof connect>, 'see'>>
+  cloud?: Pick<ReturnType<typeof connect>, 'seats' | 'hasAccount' | 'account' | 'redeem' | 'pack' | 'work'> & Partial<Pick<ReturnType<typeof connect>, 'see' | 'latest'>>
   store?: ReturnType<typeof packCache>
   online?(): boolean
   pricing?: string
@@ -40,7 +40,7 @@ export function createOffice(host: Host) {
   let syncFailed = false
   let office: Office = { profile: null, members: [], furniture: [], tasks: [], drafts: [] }
   function view(): OfficeView {
-    return { ...officeView(), canSee: !!cloud?.hasAccount() && !!cloud.see, pricing: host.pricing, ...host.extra?.() }
+    return { ...officeView(), canSee: !!cloud?.hasAccount() && cloud.latest?.reading === true && !!cloud.see, pricing: host.pricing, ...host.extra?.() }
   }
   function officeView(): OfficeView {
     if (!store) {
@@ -53,7 +53,7 @@ export function createOffice(host: Host) {
         members: office.members.map(m => m.engine === 'builtin' ? { ...m, engine: 'demo' } : m),
       }
     }
-    return { ...office, cloud: { packs: store.packs, packError: store.failed || syncFailed,
+    return { ...office, cloud: { account: cloud?.latest, packs: store.packs, packError: store.failed || syncFailed,
       seats: cloud?.seats } }
   }
   function notify() {
@@ -167,7 +167,7 @@ export function createOffice(host: Host) {
   function attachment(value: unknown) {
     if (value === undefined) return
     requireValid(typeof value === 'string' && value.length <= screenshotTextLimit &&
-      !/data:image\/[^;,\s]+;base64,/i.test(value))
+      !/data:(?:image\/[^;,\s]+|application\/pdf);base64,/i.test(value))
     return cleanText(value) || undefined
   }
   function lineOffice(): OfficeView {
@@ -319,14 +319,19 @@ export function createOffice(host: Host) {
       return parseBusiness(await ask({ ...boss, engine: profile.defaultEngine, model: undefined }, prompt, () =>
         '賣什麼、客人是誰：手作茶具，平常在家泡茶的客人\n營業或回覆時間：週二到週日 11:00 到 19:00', profile.usePoints))
     },
-    async see(images) {
-      if (!office.profile || !cloud?.see || !cloud.hasAccount() || host.online?.() === false)
+    async see(input) {
+      if (!cloud?.hasAccount() || !cloud.latest?.reading) return { error: 'paidOnly' }
+      if (!office.profile || !cloud.see || host.online?.() === false)
         return { error: 'screenshotUnavailable' }
       try {
-        const text = cleanText(await cloud.see(images, office.profile.language))
+        const text = cleanText(await cloud.see(input, office.profile.language))
         return text ? { text } : { error: 'engineEmpty' }
       } catch (error) {
         return { error: error instanceof EngineError ? error.kind : 'engineProvider' }
+      } finally {
+        await checking
+        // The work reply can still update access and points if the follow-up request fails.
+        if (typeof await refresh() === 'string') notify()
       }
     },
     async submit(value, screenshotText) {
