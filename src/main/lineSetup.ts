@@ -70,7 +70,8 @@ export async function setSwitch(target: 'webhook' | 'manual', click = true) {
 
 export function openLineSetup(lang: Language, options: Extract<LineAction, { type: 'setup' }>, line: ReturnType<typeof lineClient>) {
   const guard = lineSetupGuard(app.isPackaged)
-  const { win, page } = isolatedWindow('line', 108)
+  // Electron adds the Accept-Language quality weights to this ordered list.
+  const { win, page } = isolatedWindow('line', 108, lang === 'zh-TW' ? 'zh-TW,zh,en' : 'en-US,en')
   const ua = page.session.getUserAgent().split(' ').filter(part =>
     !['electron', 'laobanhao', app.getName().replaceAll(' ', '').toLowerCase()].includes(part.split('/')[0].toLowerCase()))
   page.setUserAgent(ua.join(' '))
@@ -133,6 +134,7 @@ export function openLineSetup(lang: Language, options: Extract<LineAction, { typ
     check(path)
     // Recheck inside the isolated world in case a redirect committed between checking and execution.
     const code = `location.origin + location.pathname === ${JSON.stringify(address(path))} ? ${call} : undefined`
+    // WebContents executes in the main frame only, including when sign-in embeds other frames.
     const result = await page.executeJavaScriptInIsolatedWorld(1001, [{ code }])
     check(path)
     return result
@@ -222,7 +224,11 @@ export function openLineSetup(lang: Language, options: Extract<LineAction, { typ
       await read()
     })
   }
-  function guardNavigation(event: { url: string; preventDefault(): void }) {
+  function guardNavigation(event: { url: string; isMainFrame?: boolean; preventDefault(): void }) {
+    if (event.isMainFrame === false) {
+      if (!guard.allowedSubframe(event.url)) event.preventDefault()
+      return
+    }
     if (!guard.allowed(event.url)) { event.preventDefault(); blocked() }
   }
   page.on('will-frame-navigate', guardNavigation)

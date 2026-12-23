@@ -25,6 +25,26 @@ it('allows only LINE sites and recognizes account paths only on the manager', ()
   expect(guard.account('https://account.line.biz/account/@haru')).toBeUndefined()
 })
 
+it('allows LINE subframes and limits reCAPTCHA to subframes on exact HTTPS origins', () => {
+  const guard = lineSetupGuard(true)
+  expect(guard.allowedSubframe('https://account.line.biz/login')).toBe(true)
+  for (const url of ['https://www.google.com/recaptcha/api2/anchor?k=test', 'https://www.recaptcha.net:443/recaptcha/']) {
+    expect(guard.allowedSubframe(url), url).toBe(true)
+    expect(guard.allowed(url), url).toBe(false)
+  }
+  for (const url of ['https://google.com', 'https://www.google.com.evil.example', 'https://xn--bcher-kva.google.com',
+    'https://xn--bcher-kva.line.biz', 'http://www.google.com', 'https://www.google.com:8443',
+    'https://user@www.google.com', 'https://@www.google.com', 'https://www.google.com.'])
+    expect(guard.allowedSubframe(url + '/recaptcha/x'), url).toBe(false)
+})
+
+it('rejects Google paths outside the normalized /recaptcha/ subtree', () => {
+  const guard = lineSetupGuard(true)
+  for (const path of ['/', '/search', '/recaptcha', '/recaptcha-fake/', '/Recaptcha/', '/recaptcha%2Fx',
+    '/search?q=/recaptcha/', '/recaptcha/../search', '/recaptcha/%2e%2e/search'])
+    expect(guard.allowedSubframe('https://www.google.com' + path), path).toBe(false)
+})
+
 it('adds only the specified unpackaged loopback origin', () => {
   const origin = 'http://127.0.0.1:8090'
   const guard = lineSetupGuard(false, origin)
@@ -34,6 +54,23 @@ it('adds only the specified unpackaged loopback origin', () => {
   expect(guard.allowed('http://localhost:8090')).toBe(false)
   for (const flag of [origin + '/other', 'https://example.com', 'http://localhost:8090', 'http://127.0.0.1:99999'])
     expect(lineSetupGuard(false, flag).origin).toBe('https://manager.line.biz')
+})
+
+it('confines the extra test origin to unpackaged loopback subframes', () => {
+  const origin = 'http://127.0.0.1:8090'
+  const frame = 'http://127.0.0.1:8091'
+  const flag = origin + ',' + frame
+  const guard = lineSetupGuard(false, flag)
+  expect(guard.allowed(origin)).toBe(true)
+  expect(guard.allowedSubframe(origin)).toBe(true)
+  expect(guard.allowedSubframe(frame + '/anchor')).toBe(true)
+  expect(guard.allowed(frame)).toBe(false)
+  expect(guard.allowedSubframe('http://127.0.0.1:8092')).toBe(false)
+  expect(lineSetupGuard(true, flag).allowedSubframe(frame)).toBe(false)
+  expect(lineSetupGuard(false, ',' + frame).allowedSubframe(frame)).toBe(false)
+  expect(lineSetupGuard(false, flag + ',http://127.0.0.1:8092').allowedSubframe(frame)).toBe(false)
+  for (const other of ['https://example.com', 'http://localhost:8091', frame + '/path'])
+    expect(lineSetupGuard(false, origin + ',' + other).allowedSubframe(other)).toBe(false)
 })
 
 const save = vi.fn()

@@ -25,8 +25,9 @@ export function readRows(limit: number) {
   return result
 }
 
-export function isolatedWindow(partition: string, barHeight: number) {
+export function isolatedWindow(partition: string, barHeight: number, acceptLanguages?: string) {
   const isolated = session.fromPartition(partition + '-' + randomUUID(), { cache: false })
+  if (acceptLanguages) isolated.setUserAgent(isolated.getUserAgent(), acceptLanguages)
   isolated.setPermissionRequestHandler((_wc, _name, done) => done(false))
   isolated.setPermissionCheckHandler(() => false)
   isolated.setDevicePermissionHandler(() => false)

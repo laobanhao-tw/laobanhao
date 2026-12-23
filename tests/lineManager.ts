@@ -1,5 +1,10 @@
 import { channelId, secret } from './lineFake'
 
+export const signIn = (captcha: string, unrelated: string) => `
+  <iframe title="reCAPTCHA" src="${captcha}/recaptcha/start"></iframe>
+  <iframe title="unrelated" src="${unrelated}/other"></iframe>
+  <a href="/account/@710abcde">秋日書店</a><br><a href="/account/@haru">春日雜貨店</a>`
+
 export const messagingApi = `<main>
   <h2>Messaging API</h2>
   <section>

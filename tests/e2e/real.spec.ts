@@ -104,6 +104,7 @@ test('a real shop sets up its team and receives six kinds of drafts', async () =
       ['說話語氣', '親切'],
     ]) await business.getByLabel(label).fill(value)
     await business.getByRole('button', { name: '儲存', exact: true }).click()
+    await expect(business).toHaveCount(0)
     await settings.getByRole('button', { name: '關閉', exact: true }).click()
 
     for (const [department, position, name] of [
