@@ -22,7 +22,11 @@
 
 ![春日雜貨店的助理和三位夥伴坐在各自的辦公桌前](docs/screenshots/office.png)
 
-**聘請或編輯夥伴**　每位夥伴的「工作說明」都能編輯，也能各自選擇使用哪個 AI。
+**聘請或編輯夥伴**　每位夥伴的「工作說明」都能編輯，也能各自選擇使用哪個 AI。選「自訂職位」可以填寫職位名稱和負責工作。
+
+![聘請夥伴時選用自訂的「市集文案」職位](docs/screenshots/custom-position.png)
+
+點夥伴的辦公桌，選「請夥伴離開」。如果這位夥伴負責 LINE 回覆或款項核對，要先交接給另一位夥伴。草稿和工作紀錄會保留，排隊中的工作會轉交助理。
 
 **交代工作**　按「交給助理」，就能看到助理走到夥伴身邊分配工作。
 
@@ -31,6 +35,18 @@
 **看草稿**　夥伴說「寫好了！」時，點右邊的「查看或編輯」就能讀完整內容。
 
 ![需要你看裡的兩份草稿，可以編輯、複製或核准](docs/screenshots/inbox.png)
+
+## 對話
+
+接著傳訊息就能延續同一個話題。點「看完整對話」，辦公室畫面會換成整串對話。要換個主題，點「開始新話題」。
+
+![辦公室下方的對話區和「看完整對話」按鈕](docs/screenshots/conversation.png)
+
+![取代辦公室畫面的完整對話和「開始新話題」按鈕](docs/screenshots/conversation-open.png)
+
+夥伴忙碌時，新交代的工作會排隊，最多可有 5 件等待。想指定一位夥伴，點他的辦公桌，輸入工作後按「交給夥伴」。
+
+電腦版可在「設定」開啟「工作完成時通知我」。視窗不在前景時，工作完成會跳出通知。Mac 的 Dock 圖示會顯示待看的草稿、待回答的問題和待看的 LINE 訊息合計。
 
 ## 草稿不滿意，就請夥伴修改
 
@@ -98,6 +114,10 @@
 3. 到「設定」開啟「店家資料」，可以先花約三分鐘填寫營業時間、商品價格、付款方式、出貨或取貨方式和退換貨規則。夥伴會用你填的店家資料寫草稿。
 4. 在左下方輸入「請幫我整理週末新品上市的工作」，按「交給助理」。
 5. 到「需要你看」點「查看或編輯」。改好後按「儲存」，確認內容再按「核准」。要用的時候，到「已核准」按「複製」，貼到要使用的地方。
+
+進入辦公室後，「第一天」共有三步。先填店家資料，再交代第一件事，最後看草稿並請夥伴修改。
+
+![辦公室的「第一天」引導從填店家資料開始](docs/screenshots/first-day.png)
 
 ![夥伴表單先選部門，再從下方清單選職位](docs/screenshots/teammate-form.png)
 
@@ -197,11 +217,35 @@ LINE Pay、綠界、藍新的自動查帳，之後開放。
 
 **工作和草稿存在哪裡？**
 
-「工作紀錄」可以查看過去的分工。辦公室資料和草稿都存在這台電腦的 `office.json`。可以在電腦版的「設定」→「備份」儲存或還原 `.laobanhao` 檔。還原前會先備份目前的辦公室。備份不含收款資料、連線憑證和 LINE 客人訊息，點數留在這台電腦的帳號。
+「工作紀錄」可以查看過去的分工。辦公室資料和草稿都存在這台電腦的 `office.json`。存檔和還原方式請看下方的「備份」。
 
 **每天開店要做的事**
 
-在「設定」或夥伴卡片新增「定時工作」。工作按台灣時間執行，電腦版關閉期間錯過的工作可在下次開啟時補做。可以把「待辦」交給夥伴，核准草稿後會勾選完成。完整對話上方的「今天」會列出等你處理的工作。「設定」裡也能查看「用量」，或把價目表與店規放進「公司文件」供指定夥伴參考。
+點視窗上方的「今天」，查看等你看的草稿、等你回答的問題、今天的定時工作和到期或逾期的待辦。完整對話上方也有「今天」摘要。從視窗上方的按鈕可以開啟「定時工作」、「待辦」、「用量」、「公司文件」和「備份」。
+
+![「今天」面板的工作摘要和五個功能入口](docs/screenshots/today.png)
+
+**定時工作**　可從「今天」、「設定」或夥伴卡片新增，最多 10 件。可以選每天、每週或每月執行。時間以台灣時間為準，每 15 分鐘一格，每月可選 1 到 28 日。工作只會在電腦版開啟時執行，錯過的工作可在下次開啟時選擇補做。定時工作會用到 AI 回覆，清單會顯示每週預估用量。連續 3 次沒有完成就會暫停。
+
+![定時工作清單與新增工作的頻率、時間和夥伴選項](docs/screenshots/schedules.png)
+
+**待辦**　最多可留 200 件未完成的待辦，可選填到期日。交給夥伴處理後，核准草稿就會勾選完成。
+
+![待辦清單與新增待辦的到期日和夥伴欄位](docs/screenshots/todos.png)
+
+**用量**　有內建 AI 帳號時，可看今天已用和剩餘的免費回覆次數，以及剩餘點數。也能看這台裝置近 30 天各夥伴的回覆次數。每次 AI 回覆都會計入，包含分派、整理、修改和 LINE 回覆，示範版不計。
+
+![用量畫面顯示回覆次數與各夥伴的使用統計](docs/screenshots/usage.png)
+
+**公司文件**　可貼上價目表或店規，選擇哪些夥伴能參考。最多 20 份，每份標題最多 120 字，內容最多 4,000 字。
+
+![公司文件的標題、內容及可使用文件的夥伴選項](docs/screenshots/documents.png)
+
+**備份**　在電腦版可從「今天」或「設定」開啟備份，儲存或還原 `.laobanhao` 檔，檔案上限為 20 MB。還原前會先備份目前的辦公室。超過 30 天未備份時，「今天」會提醒，可延後 30 天再提醒。
+
+備份不含 LINE 的金鑰或客人訊息、信箱應用程式密碼、銀行或收款資料、AI 金鑰、雲端帳號登入憑證和兌換碼。還原會保留原本的 LINE、信箱和銀行連線，點數留在這台電腦的帳號。
+
+![電腦版備份面板上的存檔、還原按鈕和資料範圍說明](docs/screenshots/backup.png)
 
 僅供未封裝的 Electron 測試使用，可用 `LAOBANHAO_TEST_NOW=2027-01-01T08:59:00+08:00` 設定啟動時間。時鐘會隨實際時間往前走，封裝版會忽略這個設定。
 
@@ -226,7 +270,7 @@ Open **Assets** on the release page to find the installer. The installers are un
 
 Choose English and keep Demo selected to try sample drafts without an account. Use Settings to change the default AI for new hires or click a desk to change an existing teammate. Claude Code, Codex and experimental Antigravity require separate setup. DeepSeek uses an encrypted key. External providers receive your business details and tasks and may charge fees.
 
-The local `office.json` file contains readable business data and drafts. Close the app before backing it up. Released under the [MIT License](LICENSE).
+The local `office.json` file contains readable business data and drafts. Released under the [MIT License](LICENSE).
 
 ### What’s new in 0.5
 
@@ -276,9 +320,16 @@ Automatic checks for LINE Pay, ECPay and NewebPay are coming later.
 
 ![Payment matching: expected payments beside the deposits they matched](docs/screenshots/finance-list.png)
 
-### Daily shop work
+### What’s new in 0.6
 
-Create scheduled jobs in Settings or on a teammate’s card. They follow Taiwan time and run while the desktop app is open. When you return, you can catch up on missed jobs. Assign to-dos to teammates and approve their drafts to mark those items done. Today appears above the full conversation. Settings also has Usage, Company documents, and desktop Backup. Restore saves a copy of the current office first. Backups exclude payment data, connection credentials, and customer LINE messages. Points stay with this computer’s account.
+- Follow-up messages stay in the same topic. **Full conversation** replaces the office view with the thread. Choose **Start a new topic** to start fresh. Tasks wait in line while teammates are busy. Open a teammate’s desk to assign work directly.
+- The three-step first-day guide covers business details, a first task, and reviewing and revising a draft. The desktop app can send completion notifications when its window is out of focus. The Mac Dock shows a badge for items that need attention. Create custom positions and hand over LINE or payment duties when a teammate leaves.
+
+#### Daily shop work
+
+Open **Today** in the header for Scheduled jobs, To-dos, Usage, Company documents, and Backup. Repeating jobs use AI replies and run on Taiwan time while the desktop app is open. You can catch up on missed jobs. Assign to-dos to teammates and approve their drafts to mark those items done. Usage shows the last 30 days of teammate replies on this device. Choose which teammates can use each company document.
+
+Desktop restore saves a copy of the current office first. Backups exclude LINE keys and customer messages, email app passwords, banking or payment records, AI keys, cloud account credentials, and redemption codes. Points stay with this computer’s account.
 
 ### Development
 

@@ -1,12 +1,13 @@
 // Manual gate: LAOBANHAO_REAL=1 npm run e2e -- real
 import { _electron, expect, test, type ElectronApplication } from '@playwright/test'
+import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { resolve } from 'node:path'
-import type { Draft, Revision } from '../../src/shared/model'
-import { cloudUrl } from '../../src/shared/cloud'
+import type { Draft, Revision, Task } from '../../src/shared/model'
+import { cloudUrl, type Account } from '../../src/shared/cloud'
 import assistant from '../../resources/roles/assistant.json'
 import aftersales from '../../resources/roles/aftersales.json'
 import marketing from '../../resources/roles/marketing.json'
@@ -21,7 +22,8 @@ const requests = [
   { kind: 'other', task: '列出雙11促銷的三項準備工作。' },
   { kind: 'englishChat', task: 'Write a short English reply to a tourist asking whether we ship overseas.' },
 ] as const
-type Kind = typeof requests[number]['kind']
+type DraftKind = typeof requests[number]['kind']
+type Request = { kind: DraftKind | 'follow-up' | 'direct' | 'document' | 'scheduled'; task: string }
 
 const shopFacts = {
   name: '春日雜貨店',
@@ -36,7 +38,7 @@ const shopFacts = {
   voice: '親切',
 } as const
 
-export function draftFaults(text: string, kind: Kind, facts: string, request = '') {
+export function draftFaults(text: string, kind: DraftKind, facts: string, request = '') {
   const faults: string[] = []
   if (/^\s*(?:開場|短段落|互動提問|圖文版|短文版|標題|內文)(?=\s|[:：（(]|$)/m.test(text))
     faults.push('Contains a template label')
@@ -53,23 +55,25 @@ export function draftFaults(text: string, kind: Kind, facts: string, request = '
     faults.push('Contains notes for the owner')
 
   if ((kind === 'chat' || kind === 'englishChat') &&
-    /^\s*(?:親愛的|敬愛的|尊敬的|(?:顧客|客人)?您好|感謝(?:您|你)的來信|Dear\b|Thank(?:s| you) for (?:writing|reaching out|contacting))/i.test(text))
+    /^\s*(?:親愛的|敬愛的|尊敬的|(?:顧客|客人)您好|(?:(?:您|你)好\s*[,，]?\s*)?(?:感謝|謝謝)(?:您|你)的(?:來信|來訊|來函|詢問|訊息)|Dear\b|Thank(?:s| you) for (?:writing|reaching out|contacting))/i.test(text))
     faults.push('Chat opens like a letter')
 
-  // Check the sample shop’s named policies one sentence at a time, including qualifiers before a comma.
+  // Return and delivery qualifiers belong in the same sentence. Pickup hours can appear elsewhere.
   const [title, ...description] = text.split('\n')
   const policyText = kind === 'listing' ? description.join('\n') : text
   const sentences = policyText.replace(/#[\p{L}\p{M}\p{N}_]+/gu, '').split(/[。！？；!?;\n]/)
   const conditions = [
     [/7\s*天鑑賞期/, /網購/, /網購[^。！？；\n]*7\s*天鑑賞期/, 'Return window omits 網購'],
     [/宅配|到府配送/, /本島/, /本島[^。！？；\n]*宅配/, 'Delivery omits 本島'],
-    [/到店(?:取貨|自取)|店取/, /營業時間|\d{1,2}:\d{2}\s*(?:到|至|[-～~])\s*\d{1,2}:\d{2}/,
-      /營業時間[^。！？；\n]*到店取貨/, 'Pickup omits business hours'],
   ] as const
   for (const [rule, condition, source, fault] of conditions) {
     if (source.test(facts) && sentences.some(sentence => rule.test(sentence) && !condition.test(sentence)))
       faults.push(fault)
   }
+  if (/營業時間[^。！？；\n]*到店取貨/.test(facts) &&
+    sentences.some(sentence => /到店(?:取貨|自取)|店取/.test(sentence)) &&
+    !/營業時間|\d{1,2}:\d{2}\s*(?:到|至|[-～~])\s*\d{1,2}:\d{2}/.test(policyText))
+    faults.push('Pickup omits business hours')
   for (const claim of ['手工燒製', '質感細膩', '手工台灣茶具', '手作質感', '告知訂單編號', '盡快確認退換貨流程']) {
     if (text.includes(claim) && !facts.includes(claim) && !request.includes(claim))
       faults.push('Unsupported detail: ' + claim)
@@ -97,30 +101,103 @@ export function draftFaults(text: string, kind: Kind, facts: string, request = '
   return faults
 }
 
+// The text-only worker sends this system message and the app's prompt as separate chat messages.
+const workerSystem = 'You are a helpful teammate in a small business office in Taiwan. Reply in the language of the request. When that language is Chinese, write Traditional Chinese with Taiwan wording (繁體中文，台灣用語) and never Simplified Chinese. Write drafts only. Follow the format the request asks for; when it asks for none, give one ready-to-use answer in plain text without Markdown symbols.'
+const token = 'hbt_' + 'a'.repeat(43)
+
+function askCheap(model: string, prompt: string, timeout: number) {
+  return new Promise<{ reply: string; ok: boolean }>(done => {
+    // ponytail: mirror the worker's 1,500 output tokens.
+    const child = spawn('ask-cheap', ['-m', model, '-t', '1500', '--who', 'laobanhao-real-walk'])
+    let reply = ''
+    let failed = false
+    const fail = (error: Error) => {
+      failed = true
+      console.error('ask-cheap:', error.message)
+    }
+    child.stdout.setEncoding('utf8').on('data', chunk => { reply += chunk })
+    child.stderr.on('data', chunk => { process.stderr.write(chunk) })
+    child.stdin.on('error', fail)
+    child.on('error', fail)
+    const timer = setTimeout(() => {
+      console.error('ask-cheap: timed out')
+      child.kill('SIGKILL')
+      child.stdin.destroy()
+      child.stdout.destroy()
+      child.stderr.destroy()
+      done({ reply, ok: false })
+    }, timeout)
+    child.on('close', code => {
+      clearTimeout(timer)
+      done({ reply, ok: code === 0 && !failed && !!reply.trim() })
+    })
+    child.stdin.end(prompt)
+  })
+}
+
 test.skip(process.env.LAOBANHAO_REAL !== '1', 'set LAOBANHAO_REAL=1')
-test('a real shop sets up its team and receives six kinds of drafts', async () => {
-  // ponytail: keep the existing task budget and reserve one request per revision.
-  const taskBudget = 30
+test('a real shop sets up its team and receives drafts', async () => {
+  const via = process.env.LAOBANHAO_REAL_VIA
+  if (via !== undefined && via !== 'ask-cheap') throw new Error('Unknown LAOBANHAO_REAL_VIA: ' + via)
+  const model = process.env.LAOBANHAO_REAL_MODEL || 'deepseek'
+  const resultsPath = via ? `.cache/real-replies-${via}-${encodeURIComponent(model)}.json` : '.cache/real-replies.json'
+  // ponytail: 47 task calls (30 for the original six, 15 for three more assistant turns, and two single-recipient jobs), plus two revisions.
+  const taskBudget = 47
   const budget = taskBudget + 2
   const duration = 15 * 60_000
   const deadline = Date.now() + duration
   test.setTimeout(duration + 15_000)
   let calls = 0
   let revising = false
+  const freeDailyLimit = 50
+  let freeLeftToday = freeDailyLimit
+  const account = (): Account => ({ freeLeftToday, freeDailyLimit, points: 0, seats: 3, reading: false, packs: [] })
+  const faults: { task: string; draftId?: string; revision?: boolean; fault: string }[] = []
+  const workCalls: { call: number; prompt: string; promptBytes: number; reply: string; replyCharacters: number; elapsedMs: number }[] = []
+  const pending = new Set<Promise<unknown>>()
   const server = createServer(async (request, response) => {
     const path = request.url
+    const send = (status: number, body: object) =>
+      response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
     if (path !== '/api/accounts' && path !== '/api/account' && path !== '/api/work') {
       response.writeHead(404).end()
       return
     }
     if (Date.now() >= deadline || (path === '/api/work' && calls >= (revising ? budget : taskBudget))) {
-      response.writeHead(503, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'busy' }))
+      send(503, { error: 'busy' })
       return
     }
     if (path === '/api/work') calls++
+    const call = calls
     try {
       const chunks: Buffer[] = []
       for await (const chunk of request) chunks.push(chunk)
+      if (via === 'ask-cheap') {
+        const route = request.method + ' ' + path
+        if (route === 'POST /api/accounts') return send(201, { token, ...account() })
+        if (route !== 'GET /api/account' && route !== 'POST /api/work') return send(404, { error: 'not_found' })
+        if (request.headers.authorization !== 'Bearer ' + token) return send(401, { error: 'bad_token' })
+        if (route === 'GET /api/account') return send(200, account())
+
+        const { prompt: user } = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+        if (typeof user !== 'string' || !user.trim()) return send(400, { error: 'bad_request' })
+        // Flatten the worker's system and user messages in order, preserving the app's data fences verbatim.
+        const prompt = workerSystem + '\n\n' + user
+        const promptBytes = Buffer.byteLength(prompt)
+        // ponytail: flag ask-cheap's 8 KB input ceiling and still send the original prompt.
+        if (promptBytes > 8000) faults.push({ task: `/api/work call ${call}`, fault: `prompt over 8 KB: ${promptBytes} bytes` })
+        const start = Date.now()
+        // ponytail: allow 90 seconds for ask-cheap within the existing walk deadline.
+        const work = askCheap(model, prompt, Math.max(1, Math.min(90_000, deadline - start))).then(({ reply, ok }) => {
+          workCalls.push({ call, prompt, promptBytes, reply, replyCharacters: [...reply].length, elapsedMs: Date.now() - start })
+          if (!ok) return send(503, { error: 'busy' })
+          freeLeftToday--
+          return send(200, { text: reply, charged: 'free', ...account() })
+        })
+        pending.add(work)
+        try { await work } finally { pending.delete(work) }
+        return
+      }
       const upstream = await fetch(new URL(path, cloudUrl), {
         method: request.method,
         redirect: 'error',
@@ -133,16 +210,15 @@ test('a real shop sets up its team and receives six kinds of drafts', async () =
       })
       response.writeHead(upstream.status, { 'content-type': 'application/json' }).end(await upstream.text())
     } catch {
-      if (!response.headersSent)
-        response.writeHead(503, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'busy' }))
+      if (!response.headersSent) send(503, { error: 'busy' })
     }
   })
   mkdirSync('.cache', { recursive: true })
   const dir = mkdtempSync(resolve('.cache', 'office-real-'))
   const errors: string[] = []
-  const faults: { task: string; draftId?: string; revision?: boolean; fault: string }[] = []
-  const taskKinds = new Map<string, typeof requests[number]>()
+  const taskKinds = new Map<string, Request>()
   const results: {
+    kind: Request['kind']
     task: string
     delegatedTo: { teammate: string; role: string }[]
     drafts: { teammate: string; role: string; text: string }[]
@@ -152,17 +228,21 @@ test('a real shop sets up its team and receives six kinds of drafts', async () =
   }[] = []
   const revisions: { draftId: string; questions?: Draft['questions']; answers?: string[]; instruction?: string;
     before: string; revised: string | null; elapsedMs: number; error: string | null }[] = []
-  const save = () => writeFileSync('.cache/real-replies.json', JSON.stringify({ calls, errors, results, revisions, faults }, null, 2))
+  const save = () => writeFileSync(resultsPath, JSON.stringify({
+    calls, errors, results, revisions, faults,
+    ...(via && { via, model, workCalls: workCalls.sort((a, b) => a.call - b.call) }),
+  }, null, 2))
   let app: ElectronApplication | undefined
   try {
     server.listen(0, '127.0.0.1')
     await once(server, 'listening')
     const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
-    app = await _electron.launch({
+    const launch = (clock: string) => _electron.launch({
       args: [...(process.platform === 'linux' ? ['--no-sandbox'] : []), '--user-data-dir=' + dir, resolve('.')],
-      env: { ...process.env, LAOBANHAO_CLOUD_URL: base },
+      env: { ...process.env, LAOBANHAO_CLOUD_URL: base, LAOBANHAO_TEST_NOW: clock },
     })
-    const page = await app.firstWindow()
+    app = await launch('2027-01-01T08:00:00+08:00')
+    let page = await app.firstWindow()
     const button = (name: string) => page.getByRole('button', { name, exact: true })
     const next = () => button('下一步').click()
     await next()
@@ -217,32 +297,39 @@ test('a real shop sets up its team and receives six kinds of drafts', async () =
     }
     const read = () => page.evaluate(() => window.office.read())
     const facts = JSON.stringify((await read()).profile?.business ?? {})
-    const checkDraft = (draft: Draft, { task, kind }: typeof requests[number], revision = false) => {
-      for (const fault of draftFaults(draft.body, kind, facts, task))
+    const checkDraft = (draft: Draft, { task, kind }: Request, revision = false) => {
+      const form = kind === 'follow-up' ? 'social' : kind === 'direct' || kind === 'document' || kind === 'scheduled' ? 'chat' : kind
+      for (const fault of draftFaults(draft.body, form, facts, task))
         faults.push({ task, draftId: draft.id, ...(revision && { revision }), fault })
     }
-    for (const request of requests) {
-      const { task } = request
+    const sendToAssistant = async (task: string) => {
+      await page.getByLabel('交代工作給助理', { exact: true }).fill(task)
+      await button('交給助理').click()
+    }
+    async function runTask(request: Request, send = sendToAssistant, matches = (_task: Task) => true,
+      check?: (result: (typeof results)[number]) => void) {
+      const { kind, task } = request
       if (calls >= taskBudget || Date.now() >= deadline) {
         faults.push({ task, fault: 'No draft before the reply or time budget was reached' })
-        continue
+        return
       }
       const start = Date.now()
-      const result: (typeof results)[number] = { task, delegatedTo: [], drafts: [], elapsedMs: 0, seconds: 0, error: null }
+      const result: (typeof results)[number] = { kind, task, delegatedTo: [], drafts: [], elapsedMs: 0, seconds: 0, error: null }
       const previous = (await read()).tasks[0]?.id
+      const submitted = (latest: Task | undefined): latest is Task =>
+        !!latest && latest.id !== previous && latest.text === task && matches(latest)
       try {
-        await page.getByLabel('交代工作給助理', { exact: true }).fill(task)
-        await button('交給助理').click()
+        await send(task)
         await expect.poll(async () => {
           const latest = (await read()).tasks[0]
-          return !!latest && latest.id !== previous && latest.status !== 'working'
+          return submitted(latest) && latest.status !== 'queued' && latest.status !== 'working'
         }, { timeout: Math.max(1, deadline - Date.now()) }).toBe(true)
       } catch (error) {
         result.error = error instanceof Error ? error.message : String(error)
       }
       const data = await read()
       const latest = data.tasks[0]
-      if (latest && latest.id !== previous) {
+      if (submitted(latest)) {
         taskKinds.set(latest.id, request)
         const teammate = (id: string) => {
           const member = data.members.find(m => m.id === id)
@@ -259,9 +346,72 @@ test('a real shop sets up its team and receives six kinds of drafts', async () =
       result.seconds = result.elapsedMs / 1000
       if (!result.drafts.length) faults.push({ task, fault: task.includes('雙11') ? '雙11 task has no draft' : 'Task has no draft' })
       if (result.error) faults.push({ task, fault: result.error })
+      check?.(result)
       results.push(result)
       save()
+      return result
     }
+    for (const request of requests) await runTask(request)
+
+    await button('開始新話題').click()
+    const post = await runTask({ kind: 'social', task: '寫一則新品貼文，介紹手作茶盤。' })
+    const products = shopFacts.products.split('、').map(item => item.split(' ')[0])
+      .filter(product => post?.drafts.some(draft => draft.text.includes(product)))
+    await runTask({ kind: 'follow-up', task: '改成兩句話，並加上營業時間。' }, undefined, undefined, ({ task, drafts }) => {
+      for (const { text } of drafts) {
+        if (!products.some(product => text.includes(product))) faults.push({ task, fault: 'Follow-up drops the original product' })
+        if (!/11\s*(?:[:：]00|點)/.test(text) || !/(?:19\s*(?:[:：]00|點)|(?:晚上|晚間|下午)\s*(?:7\s*(?:[:：]00|點)|七點))/.test(text))
+          faults.push({ task, fault: 'Follow-up omits the shop hours' })
+      }
+    })
+
+    await runTask({ kind: 'direct', task: '客人問怎麼付款，請擬一段回覆。' }, async task => {
+      await page.getByRole('button', { name: /售後客服.*小晴/ }).click()
+      const editor = page.getByRole('dialog', { name: '編輯夥伴' })
+      await editor.getByRole('textbox', { name: '直接交代給小晴' }).fill(task)
+      await editor.getByRole('button', { name: '交給夥伴', exact: true }).click()
+    }, undefined, ({ task, delegatedTo }) => {
+      if (delegatedTo.length !== 1 || delegatedTo[0].teammate !== '小晴')
+        faults.push({ task, fault: 'Direct task was not assigned solely to 小晴' })
+    })
+
+    const openSettings = async (name: string) => {
+      await button('設定').click()
+      await page.getByRole('dialog', { name: '設定', exact: true }).getByRole('button', { name, exact: true }).click()
+      return page.getByRole('dialog', { name, exact: true })
+    }
+    const closeSettings = async (dialog: Awaited<ReturnType<typeof openSettings>>) => {
+      await dialog.getByRole('button', { name: '關閉' }).click()
+      await page.getByRole('dialog', { name: '設定', exact: true }).getByRole('button', { name: '關閉' }).click()
+    }
+    const docs = await openSettings('公司文件')
+    await docs.getByRole('button', { name: '新增', exact: true }).click()
+    await docs.getByLabel('文件標題').fill('取貨規則')
+    await docs.getByLabel('文件內容').fill('超商取貨保留 7 天，逾期退回後再寄需補運費 65 元。')
+    await docs.getByRole('button', { name: '儲存', exact: true }).click()
+    await expect(docs.getByText('取貨規則', { exact: true })).toBeVisible()
+    await closeSettings(docs)
+    await runTask({ kind: 'document', task: '客人問超商取貨會保留幾天，超過期限被退回後再寄要補多少運費？請直接回覆客人。' },
+      undefined, undefined, ({ task, drafts }) => {
+        for (const { text } of drafts) {
+          if (!/\b7\s*天/.test(text) || !/\b65\b/.test(text))
+            faults.push({ task, fault: 'Document reply omits 7 天 or 65' })
+        }
+      })
+
+    await runTask({ kind: 'scheduled', task: '準備一則今日到店取貨提醒，提醒客人在營業時間內取貨。' }, async task => {
+      const schedule = await openSettings('定時工作')
+      await schedule.getByLabel('要做什麼？').fill(task)
+      await schedule.getByLabel('時間（台灣時間）').selectOption('540')
+      await schedule.getByRole('button', { name: '新增', exact: true }).click()
+      await expect(schedule.getByText('每週約用 7 次回覆')).toBeVisible()
+      await closeSettings(schedule)
+      // Start just before the daily job is due so the normal scheduler claims it, as in shop.spec.ts.
+      await app!.close()
+      app = await launch('2027-01-01T08:59:50+08:00')
+      page = await app.firstWindow()
+    }, task => !!task.scheduleId)
+
     async function revise(draft: Draft, revision: Revision) {
       const start = Date.now()
       const entry: (typeof revisions)[number] = {
@@ -307,9 +457,9 @@ test('a real shop sets up its team and receives six kinds of drafts', async () =
     const current = (await read()).drafts
     const selected = current.find(draft => draft.id !== withQuestions?.id) ?? current[0]
     if (selected) await revise(selected, { instruction: '短一點，不要用驚嘆號' })
-    expect(faults, 'See .cache/real-replies.json for draft faults').toEqual([])
+    await Promise.allSettled(pending)
+    expect(faults, `See ${resultsPath} for draft faults`).toEqual([])
   } finally {
-    save()
     try {
       await app?.close()
     } finally {
@@ -317,6 +467,8 @@ test('a real shop sets up its team and receives six kinds of drafts', async () =
         server.closeAllConnections()
         await new Promise<void>(done => server.close(() => done()))
       }
+      await Promise.allSettled(pending)
+      save()
       rmSync(dir, { recursive: true, force: true })
     }
   }
