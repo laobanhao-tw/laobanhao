@@ -1283,11 +1283,29 @@ dialog:has(> .reading-plan) { width: min(480px, 92vw); height: fit-content; inse
 .reply-links { gap: 8px }
 .topic-divider { display: flex; align-items: center; gap: 8px; margin: 8px 0; font-size: .875em; color: var(--muted) }
 .topic-divider::before, .topic-divider::after { content: ''; flex: 1; height: 1px; background: var(--line) }
-.first-day { margin: 6px 0; padding: 4px 8px; border-radius: 12px; background: var(--mint); font-size: .9em }
+.first-day { margin: 2px 0; padding: 2px 8px; border-radius: 12px; background: var(--mint); font-size: .9em }
 .first-day .row { gap: 4px 10px }
 .first-day button { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.first-day .first-jobs { flex-wrap: nowrap; padding: 4px 0 }
+.first-day .first-jobs { flex-wrap: nowrap; padding: 2px 0 }
 .first-jobs button { display: block; flex: 1 1 0 }
+.first-day .first-jobs button { white-space: normal; line-height: 1.25; padding-block: 4px }
+/* ponytail: short windows give the floor its height back: nothing to head before the first job, no strip while seats move. */
+@media (height < 900px) and (width > 760px) {
+  .composer:has(.first-jobs) .conversation-bar { display: none }
+  .left:has(.move-help) .first-day { display: none }
+}
+@media (height < 900px) and (width > 760px) {
+  .left:has(.turn) .room > .wall { height: 54px }
+  .left:has(.turn) .board { --tile-min-height: 40px }
+}
+/* ponytail: desktop history takes only what the floor can spare; short windows show about two lines and scroll. */
+@media (width > 760px) {
+  .conversation { max-height: clamp(56px, calc(100dvh - 730px), 260px) }
+}
+@media (max-width: 760px) {
+  .first-day .first-jobs { flex-wrap: wrap }
+  .first-jobs button { flex-basis: 100% }
+}
 .direct-task { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; margin-bottom: 12px }
 .direct-task label { flex: 1 1 220px; min-width: 0; margin: 0; overflow-wrap: anywhere }
 .direct-task textarea { display: block; resize: vertical }
@@ -1295,7 +1313,7 @@ dialog:has(> .reading-plan) { width: min(480px, 92vw); height: fit-content; inse
 .leave-member { margin-inline-end: auto }
 .team .custom-position-fields label { display: block }
 .team .custom-position-fields :is(input, textarea) { width: 100%; height: auto; margin-top: 4px }
-.notify-setting { margin-block: 8px }
+.notify-setting { margin-block: 8px; min-height: 40px; justify-content: flex-start }
 .notify-setting input { width: auto }
 .plate:has(.working, .waiting) { flex-wrap: wrap; justify-content: center; gap: 0 4px }
 .plate small { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }

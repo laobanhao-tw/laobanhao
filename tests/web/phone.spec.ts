@@ -111,6 +111,10 @@ test('phone office, drafts, cloud, touch seating and persistence', async ({ page
   await hire.getByRole('button', { name: '聘請夥伴', exact: true }).tap()
   await expect(page.locator('.desk')).toHaveCount(4)
   await layout(page)
+  expect(await page.evaluate(() => {
+    const bottom = document.querySelector('.board')!.getBoundingClientRect().bottom
+    return [...document.querySelectorAll('.tiles .desk')].filter(desk => desk.getBoundingClientRect().bottom > bottom).length
+  })).toBe(0)
   await snap(page, 'office')
   await box.fill('第一行\n第二行\n第三行\n第四行')
   await expect.poll(() => box.evaluate(e => e.clientHeight)).toBeGreaterThan(85)
@@ -199,7 +203,7 @@ test('phone office, drafts, cloud, touch seating and persistence', async ({ page
   await layout(page)
 })
 
-test('default office keeps the composer and the full floor reachable on short phones', async ({ page }) => {
+test('default office fits short phones without scrolling', async ({ page }) => {
   await setup(page, false)
   await expect(page.locator('.desk')).toHaveCount(4)
   for (const [width, height] of [[390, 664], [360, 640]]) {
@@ -219,10 +223,9 @@ test('default office keeps the composer and the full floor reachable on short ph
     })
     await layout(page)
     expect(await page.evaluate(() => {
-      const board = document.querySelector('.board')!
-      const bottom = board.getBoundingClientRect().top + board.scrollHeight
-      const plates = [...board.querySelectorAll('.tiles .plate')]
-      return [plates.length, plates.filter(plate => plate.getBoundingClientRect().bottom + board.scrollTop > bottom + 1).length]
+      const bottom = document.querySelector('.board')!.getBoundingClientRect().bottom
+      const plates = [...document.querySelectorAll('.tiles .plate')]
+      return [plates.length, plates.filter(plate => plate.getBoundingClientRect().bottom > bottom).length]
     })).toEqual([4, 0])
     // The task box stays on the first screen with the first-day strip and screenshot controls.
     await expect(page.locator('.composer textarea')).toBeInViewport({ ratio: 1 })
@@ -357,7 +360,7 @@ for (const [width, height] of [[390, 664], [360, 640]]) {
       release()
     }
     await expect.poll(async () => (await read(page)).tasks[0]?.status).toBe('done')
-    await page.getByRole('button', { name: /小米.*售後客服/ }).tap()
+    await page.getByRole('button', { name: /售後客服.*小米/ }).tap()
     const teammate = page.getByRole('dialog', { name: '編輯夥伴' })
     await expect(teammate.getByRole('textbox', { name: '直接交代給小米' })).toBeInViewport()
     await expect.poll(() => teammate.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true)

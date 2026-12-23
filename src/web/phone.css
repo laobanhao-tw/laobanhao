@@ -212,13 +212,18 @@
   .composer .screenshot-tools { display: flex; align-items: start; flex-wrap: wrap; column-gap: 8px }
   .composer .screenshot-tools .hint { flex: 1 1 180px; margin-top: 0 }
   .composer .screenshot-tools [role=status] { flex-basis: 100% }
+  /* ponytail: keep the full floor reachable when the composer grows on short phones. */
+  .workspace .left:has(.screenshot-tools) { grid-template-rows: minmax(390px, 1fr) auto; overflow: auto }
+  /* The first-day strip moves below the task box so the box stays on the first screen. */
+  .composer:has(.first-day) { display: flex; flex-direction: column }
+  .composer .first-day { order: 1; margin: 8px 0 0 }
+  .composer .conversation { max-height: 110px }
+  .composer .conversation .summary { max-height: none }
+  .first-day .row { gap: 2px 6px }
+  .first-day button { padding: 3px 6px }
   @media (max-height: 760px) {
-    /* ponytail: keep the full floor reachable when the composer grows on short phones. */
-    .workspace .left:has(.screenshot-tools) { grid-template-rows: minmax(150px, 1fr) auto; overflow: auto }
-    .composer .conversation { max-height: 110px }
-    .composer .conversation .summary { max-height: none }
-    .first-day .row { gap: 2px 6px }
-    .first-day button { padding: 3px 6px }
+    .workspace .left:has(.screenshot-tools) { grid-template-rows: minmax(300px, 1fr) auto }
+    .composer .conversation { max-height: 72px }
   }
   #root .composer button.primary { gap: 2px; padding-inline: 8px }
   .composer button.primary span { display: none }

@@ -594,11 +594,12 @@ test('keeps a conversation, queues two turns in order, cancels another and sends
     expect(plans[1]['先前對話']).toEqual([{ owner: first, assistant: freeSummary }])
     expect(plans[2]['先前對話'].map((pair: { owner: string }) => pair.owner)).toEqual([first, second])
     await expect(log.locator('.owner-message p')).toHaveText([first, second, third])
+    expect(await page.locator('.board').evaluate(board => board.scrollHeight <= board.clientHeight)).toBe(true)
     if (screenshots) await page.screenshot({ path: 'docs/screenshots/conversation.png' })
 
     await page.getByRole('button', { name: '開始新話題' }).click()
     await expect(log.getByText('新話題', { exact: true })).toBeVisible()
-    await page.getByRole('button', { name: /小米.*售後客服/ }).click()
+    await page.getByRole('button', { name: /售後客服.*小米/ }).click()
     const editor = page.getByRole('dialog', { name: '編輯夥伴' })
     await editor.getByRole('textbox', { name: '直接交代給小米' }).fill(direct)
     await editor.getByRole('button', { name: '交給夥伴', exact: true }).click()

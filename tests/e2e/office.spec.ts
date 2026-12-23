@@ -190,6 +190,7 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
     await expect.poll(() => position(assistant)).toEqual(start)
     const lineCard = page!.locator('.card').filter({ has: page!.getByText('LINE 官方帳號', { exact: true }) })
     await expect(lineCard.locator('.hint')).toHaveText('複製後，請自行貼到 LINE 官方帳號。')
+    expect(await page!.locator('.board').evaluate((e) => e.scrollHeight <= e.clientHeight)).toBe(true)
     await snap('inbox')
     if (screenshots) return
     await button('查看或編輯').first().click()
@@ -500,7 +501,8 @@ test('completes the first day, hires a custom position and frees the seat when t
     await expect(hire.getByLabel('工作說明', { exact: true })).toHaveValue(/行銷部的市集文案/)
     if (screenshots) await page.screenshot({ path: 'docs/screenshots/custom-position.png' })
     await hire.getByRole('button', { name: '聘請夥伴', exact: true }).click()
-    const teammate = page.getByRole('button', { name: /小青.*市集文案/ })
+    const teammate = page.getByRole('button', { name: /市集文案.*小青/ })
+    await expect(hire).toHaveCount(0)
     await expect(teammate).toBeVisible()
     const job = '請市集文案準備週日活動公告'
     await box.fill(job)
