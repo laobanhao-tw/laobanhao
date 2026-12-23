@@ -278,5 +278,5 @@ export function mailbox(root: string, storage: Storage, ledger: ReturnType<typeo
     return data
   }
   if (existsSync(file)) schedule(10_000)
-  return { run, stop }
+  return { run, stop, configured: () => existsSync(file) }
 }

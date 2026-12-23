@@ -1,3 +1,4 @@
+import { memberName } from '../shared/officeFlow'
 import { openFinance } from './Finance'
 import { useEffect, useState } from 'react'
 import { helpPages, type Draft, type LineAction, type LineIssue, type LineItem, type LineSent, type LineView } from '../shared/model'
@@ -139,7 +140,7 @@ export function LineCard({ item, line }: { item: LineItem; line: LineView }) {
   const { busy, error, run } = useLineAction()
   const [edited, edit] = useState<string>()
   const [now, update] = useState(Date.now)
-  const member = useOffice(s => s.data?.members.find(m => m.id === item.memberId))
+  const member = useOffice(s => s.data && memberName(s.data, item.memberId))
   useEffect(() => edit(undefined), [item.draft])
   const text = edited ?? item.draft
   const free = item.replyUntil > now
@@ -155,7 +156,7 @@ export function LineCard({ item, line }: { item: LineItem; line: LineView }) {
     <p className="body" dir="auto">{item.message}</p>
     {open && <button className="link" onClick={() => openFinance(item)}>{t('paymentLine')}</button>}
     {item.drafting ? <p role="status">{t('progress')}</p> : <>
-      {open ? <label>{member?.name} · {t('draft')}
+      {open ? <label>{member} · {t('draft')}
         <textarea rows={4} aria-label={t('draft')} value={text} maxLength={5000} onChange={e => edit(e.target.value)} />
       </label> : <p className="body">{text}</p>}
       {problem && <p role="alert">{t(problem, tab)}</p>}

@@ -212,12 +212,26 @@
   .composer .screenshot-tools { display: flex; align-items: start; flex-wrap: wrap; column-gap: 8px }
   .composer .screenshot-tools .hint { flex: 1 1 180px; margin-top: 0 }
   .composer .screenshot-tools [role=status] { flex-basis: 100% }
+  /* ponytail: keep the full floor reachable when the composer grows on short phones. */
+  .workspace .left:has(.screenshot-tools) { grid-template-rows: minmax(390px, 1fr) auto; overflow: auto }
+  /* The first-day guide is one line: the current step and the way out. */
+  .first-day > .row:not(.first-day-line) { display: none }
+  .composer .first-day .first-day-line { display: flex; flex-wrap: nowrap; justify-content: space-between }
+  #root .first-day-line button { white-space: normal; font-size: 14px; padding-inline: 4px }
+  #root .first-day-line .plain { flex: none }
+  .thread { position: fixed; inset: 0; z-index: 30; padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); background: var(--paper) }
+  .composer .latest-actions { flex-direction: column; gap: 0 }
+  .composer .conversation-bar { flex-wrap: nowrap }
+  .composer .conversation-bar:has(.latest) .person { display: none }
+  .first-day button { padding: 3px 6px }
   @media (max-height: 760px) {
-    /* ponytail: keep the full floor reachable when the composer grows on short phones. */
-    .workspace .left:has(.screenshot-tools) { grid-template-rows: minmax(300px, 1fr) auto; overflow: auto }
-    /* The nudge moves below the task box so the box stays on the first screen. */
-    .composer:has(.business-nudge) { display: flex; flex-direction: column }
-    .composer .business-nudge { order: 1; margin: 8px 0 0 }
+    .workspace .left:has(.screenshot-tools) { grid-template-rows: minmax(300px, 1fr) auto }
+    .composer:has(.first-jobs) .conversation-bar { display: none }
+    /* With a thread, the task box comes right after it; the guide and ready-made jobs follow. */
+    .composer:has(.latest) { display: flex; flex-direction: column }
+    .composer:has(.latest) > .first-day, .composer:has(.latest) > .jobs, .composer:has(.latest) > p { order: 1 }
+    .composer .first-day { margin-block: 0; padding-block: 0 }
+    #root .workspace .left { gap: 6px; padding-block: 8px }
   }
   #root .composer button.primary { gap: 2px; padding-inline: 8px }
   .composer button.primary span { display: none }

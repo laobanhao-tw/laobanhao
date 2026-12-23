@@ -190,6 +190,7 @@ test('set up a team, review work, hire and rearrange, reopen in English', async 
     await expect.poll(() => position(assistant)).toEqual(start)
     const lineCard = page!.locator('.card').filter({ has: page!.getByText('LINE 官方帳號', { exact: true }) })
     await expect(lineCard.locator('.hint')).toHaveText('複製後，請自行貼到 LINE 官方帳號。')
+    expect(await page!.locator('.board').evaluate((e) => e.scrollHeight <= e.clientHeight)).toBe(true)
     await snap('inbox')
     if (screenshots) return
     await button('查看或編輯').first().click()
@@ -442,5 +443,98 @@ test('hires a teammate with custom work instructions and reopens the saved form'
     await app?.close()
     rmSync(dir, { recursive: true, force: true })
     expect(errors).toEqual([])
+  }
+})
+
+test('completes the first day, hires a custom position and frees the seat when that teammate leaves', async () => {
+  mkdirSync('.cache', { recursive: true })
+  const dir = mkdtempSync(resolve('.cache', 'first-day-'))
+  let app: ElectronApplication | undefined
+  try {
+    app = await _electron.launch({
+      args: [...(process.platform === 'linux' ? ['--no-sandbox'] : []), '--user-data-dir=' + dir, resolve('.')],
+      env: { ...process.env, LAOBANHAO_CLOUD_URL: '' },
+    })
+    const page = await app.firstWindow()
+    await page.getByRole('heading', { name: '歡迎來到你的辦公室' }).waitFor()
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const errors: string[] = []
+    page.on('pageerror', error => errors.push(error.message))
+    await page.evaluate(async () => window.office.setup({
+      ownerName: '明美', businessName: '春日雜貨店', businessKind: 'retail', language: 'zh-TW', defaultEngine: 'demo',
+    }, ['assistant', 'line', 'books'].map((roleId, index) => ({
+      roleId, name: ['小樂', '小米', '小文'][index], look: { shirt: '#009e93', seed: index },
+    }))))
+    const button = (name: string) => page.getByRole('button', { name, exact: true })
+    const day = page.getByRole('region', { name: '第一天' })
+    const box = page.getByRole('textbox', { name: '交代工作給助理' })
+    const dialog = (name: string) => page.getByRole('dialog', { name, exact: true })
+    const read = () => page.evaluate(() => window.office.read())
+
+    await expect(day).toBeVisible()
+    // English suggestions wrap to more lines and must not push the floor off a default window.
+    await page.evaluate(() => window.office.settings('en', 'demo'))
+    await expect(page.getByRole('region', { name: 'First day' })).toBeVisible()
+    expect(await page.locator('.board').evaluate(board => board.scrollHeight <= board.clientHeight)).toBe(true)
+    await page.evaluate(() => window.office.settings('zh-TW', 'demo'))
+    await expect(day).toBeVisible()
+    if (screenshots) await page.screenshot({ path: 'docs/screenshots/first-day.png' })
+    await day.getByRole('button', { name: /填店家資料/ }).click()
+    const business = dialog('店家資料')
+    await business.getByLabel('賣什麼、客人是誰').fill('春日茶葉')
+    await business.getByLabel('營業或回覆時間').fill('10:00 到 18:00')
+    await business.getByLabel('付款方式').fill('現金')
+    await business.getByRole('button', { name: '儲存', exact: true }).click()
+    await expect(day.getByLabel('已完成')).toHaveCount(1)
+    await expect(day.locator('.first-jobs button')).toHaveCount(3)
+    await day.locator('.first-jobs button').first().click()
+    await expect(box).not.toBeEmpty()
+    await button('交給助理').click()
+    await expect(day.getByLabel('已完成')).toHaveCount(2)
+    await expect.poll(async () => (await read()).tasks[0]?.status).toBe('done')
+    await day.getByRole('button', { name: /看草稿，請夥伴修改/ }).click()
+    await page.getByRole('dialog').getByRole('button', { name: '核准', exact: true }).click()
+    await expect(day).toHaveCount(0)
+
+    await button('聘請夥伴').click()
+    const hire = dialog('聘請夥伴')
+    await hire.getByLabel('名字', { exact: true }).fill('小青')
+    await hire.getByRole('button', { name: '行銷部', exact: true }).click()
+    await hire.getByRole('button', { name: '自訂職位', exact: true }).click()
+    await hire.getByLabel('職位名稱').fill('市集文案')
+    await hire.getByLabel('負責工作').fill('撰寫市集攤位的活動公告')
+    await hire.getByRole('button', { name: '使用這個職位' }).click()
+    await expect(hire.getByLabel('工作說明', { exact: true })).toHaveValue(/行銷部的市集文案/)
+    if (screenshots) await page.screenshot({ path: 'docs/screenshots/custom-position.png' })
+    await hire.getByRole('button', { name: '聘請夥伴', exact: true }).click()
+    const teammate = page.getByRole('button', { name: /市集文案.*小青/ })
+    await expect(hire).toHaveCount(0)
+    await expect(teammate).toBeVisible()
+    const job = '請市集文案準備週日活動公告'
+    await box.fill(job)
+    await button('交給助理').click()
+    await expect.poll(async () => (await read()).tasks[0]?.status).toBe('done')
+    const expand = button('看完整對話')
+    await expand.click()
+    const turn = page.getByRole('log').locator('.turn', { hasText: job })
+    await expect(turn.getByRole('button', { name: '市集文案', exact: true })).toBeVisible()
+    await button('回到辦公室').click()
+    await teammate.click()
+    await dialog('編輯夥伴').getByRole('button', { name: '請夥伴離開', exact: true }).click()
+    const leave = dialog('請夥伴離開')
+    await expect(leave).toContainText('小青的草稿和工作紀錄會保留')
+    await leave.getByRole('button', { name: '確認離開' }).click()
+    await expect(teammate).toHaveCount(0)
+    await expand.click()
+    await expect(turn).toContainText('小青（原夥伴）')
+    await turn.getByRole('button', { name: '市集文案', exact: true }).click()
+    await expect(dialog('市集文案')).toBeVisible()
+    await dialog('市集文案').getByRole('button', { name: '關閉', exact: true }).click()
+    await button('聘請夥伴').click()
+    await expect(hire.getByLabel('名字', { exact: true })).toBeVisible()
+    expect((await read()).members).toHaveLength(3)
+    expect(errors).toEqual([])
+  } finally {
+    try { await app?.close() } finally { rmSync(dir, { recursive: true, force: true }) }
   }
 })

@@ -1,8 +1,10 @@
 import { useState } from 'react'
-import { departments } from '../shared/departments'
-import { findRole, roles } from '../shared/roles'
+import { departments, isDepartment, type Department } from '../shared/departments'
+import { customTitleLimit, customWorkLimit, findRole, memberRole, roles, validateCustomPosition,
+  type CustomPosition } from '../shared/roles'
 import { DepartmentIcon } from './DepartmentIcon'
-import { t, useOffice } from './state'
+import type { Hire } from '../shared/model'
+import { report, t, useOffice } from './state'
 
 export function visiblePositions<T extends { id: string; roles: { id: string }[] }>(groups: T[], roleId: string, active?: string) {
   const current = groups.find(group => group.roles.some(role => role.id === roleId))
@@ -14,20 +16,29 @@ type Props = {
   selected: string[]
   limit?: number
   change: (id: string) => void
+  custom?: Pick<Hire, 'roleId' | 'customPosition'>
+  setCustom?: (position: CustomPosition) => void
 }
 
-export function RolePicker({ selected, limit, change }: Props) {
+export function RolePicker({ selected, limit, change, custom, setCustom }: Props) {
   const lang = useOffice(s => s.lang)
   const packs = useOffice(s => s.data?.cloud?.packs) ?? []
+  const customRole = custom?.customPosition ? memberRole(custom) : undefined
   const groups = [
     ...Object.entries(departments).map(([id, d]) => ({
-      id, name: d.name[lang], roles: roles.filter(r => r.department === id),
+      id, name: d.name[lang], roles: [...roles.filter(r => r.department === id), ...(customRole?.department === id ? [customRole] : [])],
     })),
     ...packs.map(p => ({ id: 'pack:' + p.id, name: p.name[lang], roles: p.roles })),
   ]
   const [active, choose] = useState<string>()
+  const [position, setPosition] = useState<CustomPosition>()
+  function editPosition(department: Department) {
+    setPosition(custom?.customPosition?.department === department
+      ? custom.customPosition : { department, title: '', work: '' })
+  }
   const { current: currentGroup, listed: group } = visiblePositions(groups, selected[0], active)
-  const current = findRole(selected[0], packs)
+  const current = customRole ?? findRole(selected[0], packs)
+  const department = group && isDepartment(group.id) ? group.id : undefined
   return (
     <>
       {limit === undefined && <h3>{t('department')}</h3>}
@@ -43,7 +54,7 @@ export function RolePicker({ selected, limit, change }: Props) {
       )}
       <div className="departments" role="group" aria-label={t('department')}>
         {groups.map(g => (
-          <button key={g.id} aria-pressed={group === g} onClick={() => choose(g.id)}>
+          <button key={g.id} aria-pressed={group === g} onClick={() => { choose(g.id); setPosition(undefined) }}>
             <DepartmentIcon department={g.id} />
             <span>{g.name}</span>
           </button>
@@ -60,10 +71,31 @@ export function RolePicker({ selected, limit, change }: Props) {
               <input type={limit === undefined ? 'radio' : 'checkbox'} name="role"
                 checked={selected.includes(r.id)}
                 disabled={limit !== undefined && selected.length >= limit && !selected.includes(r.id)}
-                onChange={() => change(r.id)} />
+                onChange={() => { setPosition(undefined); change(r.id) }} />
               <span>{r.name[lang]}<small>{r.summary[lang]}</small></span>
             </label>
           ))}
+          {setCustom && department && <button className="small custom-position" type="button"
+            aria-expanded={position?.department === department}
+            onClick={() => position ? setPosition(undefined) : editPosition(department)}>{t('customPosition')}</button>}
+          {position && setCustom && <div className="custom-position-fields">
+            <label>{t('customTitle')}
+              <input autoFocus maxLength={customTitleLimit} value={position.title}
+                onChange={event => setPosition({ ...position, title: event.target.value })} />
+            </label>
+            <label>{t('customWork')}
+              <textarea rows={3} maxLength={customWorkLimit} value={position.work}
+                onChange={event => setPosition({ ...position, work: event.target.value })} />
+            </label>
+            <button className="small" disabled={!position.title.trim() || !position.work.trim()} onClick={() => {
+              try {
+                setCustom(validateCustomPosition(position))
+                setPosition(undefined)
+              } catch {
+                report('invalidPosition')
+              }
+            }}>{t('usePosition')}</button>
+          </div>}
         </div>
       )}
     </>

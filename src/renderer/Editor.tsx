@@ -4,7 +4,9 @@ import {
   type Availability, type Engine, type Hire, type Member, type Profile,
 } from '../shared/model'
 import { learnedTextLimit, memoryLimit } from '../shared/business'
-import { findRole } from '../shared/roles'
+import { memberRole } from '../shared/roles'
+import { heldDuties } from '../shared/officeFlow'
+import { submitMessage } from './Conversation'
 import { bookkeeper } from '../shared/finance'
 import { openFinance } from './Finance'
 import { Appearance, Modal } from './Controls'
@@ -24,11 +26,17 @@ export function Editor({ member, profile, close }: { member?: Member; profile: P
   const [rule, setRule] = useState('')
   const memory = data.memory ?? []
   const [available, setAvailable] = useState<Availability>()
-  const [nextRole, ask] = useState<string>()
+  const [nextRole, ask] = useState<Pick<Hire, 'roleId' | 'customPosition'>>()
+  const [message, setMessage] = useState('')
+  const [sending, setSending] = useState(false)
+  const [leaving, setLeaving] = useState(false)
+  const assistant = office.members.find(m => m.isAssistant)!
+  const [replacement, setReplacement] = useState(assistant.id)
+  const duties = member ? heldDuties(office, member.id) : []
   const [saving, setSaving] = useState(false)
   const noteId = useId()
   const lang = profile.language
-  const job = findRole(data.roleId, office.cloud?.packs)
+  const job = memberRole(data, office.cloud?.packs)
   const engine = data.engine ?? profile.defaultEngine
   const defaultText = job?.instructions[lang] ?? ''
   const instructions = data.instructions ?? defaultText
@@ -39,14 +47,24 @@ export function Editor({ member, profile, close }: { member?: Member; profile: P
     void act(window.office.detect().then(setAvailable), 'checkError')
   }, [])
 
-  function changeRole(roleId: string) {
-    if (roleId === data.roleId || nextRole) return
-    if (data.instructions !== undefined) ask(roleId)
-    else set({ ...data, roleId, screenshotInstructions: undefined })
+  function changeRole(next: Pick<Hire, 'roleId' | 'customPosition'>) {
+    if (nextRole || (next.roleId === data.roleId && JSON.stringify(next.customPosition) === JSON.stringify(data.customPosition))) return
+    if (data.instructions !== undefined) ask(next)
+    else set({ ...data, ...next, screenshotInstructions: undefined })
   }
 
   return (
     <Modal title={t(member ? 'edit' : 'hire')} close={close} wide>
+      {member && <div className="direct-task">
+        <label>{t('directTo', { name: member.name })}
+          <textarea rows={2} value={message} onChange={event => setMessage(event.target.value)} />
+        </label>
+        <button className="primary" disabled={!message.trim() || sending} onClick={async () => {
+          setSending(true)
+          if (await submitMessage(message, undefined, member.id)) close()
+          else setSending(false)
+        }}>{t('sendDirect')}</button>
+      </div>}
       {window.office.finance && member && bookkeeper(office).id === member.id &&
         <button onClick={() => openFinance()}>{t('finance')}</button>}
       {!member && office.cloud?.packs.map(pack => {
@@ -68,7 +86,9 @@ export function Editor({ member, profile, close }: { member?: Member; profile: P
             {t('name')}
             <input value={data.name} onChange={e => set({ ...data, name: e.target.value })} />
           </label>
-          {!member?.isAssistant && <RolePicker selected={[data.roleId]} change={changeRole} />}
+          {!member?.isAssistant && <RolePicker selected={[data.roleId]} custom={data}
+            change={roleId => changeRole({ roleId, customPosition: roleId === data.roleId ? data.customPosition : undefined })}
+            setCustom={customPosition => changeRole({ roleId: data.customPosition ? data.roleId : 'custom:' + crypto.randomUUID(), customPosition })} />}
           <Appearance value={data.look} change={look => set({ ...data, look })} />
           <label>
             {t('teammateAI')}
@@ -114,11 +134,11 @@ export function Editor({ member, profile, close }: { member?: Member; profile: P
                   <p>{t('switchInstructions')}</p>
                   <div className="actions">
                     <button autoFocus onClick={() => {
-                      set({ ...data, roleId: nextRole })
+                      set({ ...data, ...nextRole })
                       ask(undefined)
                     }}>{t('keepInstructions')}</button>
                     <button onClick={() => {
-                      set({ ...data, roleId: nextRole, instructions: undefined, screenshotInstructions: undefined })
+                      set({ ...data, ...nextRole, instructions: undefined, screenshotInstructions: undefined })
                       ask(undefined)
                     }}>{t('replaceInstructions')}</button>
                   </div>
@@ -167,6 +187,7 @@ export function Editor({ member, profile, close }: { member?: Member; profile: P
         </section>
       </div>
       <footer>
+        {member && !member.isAssistant && <button className="plain leave-member" onClick={() => setLeaving(true)}>{t('leaveMember')}</button>}
         <button onClick={close}>{t('cancel')}</button>
         <button className="primary" disabled={!data.name.trim() || !job || !!nextRole || invalidModel || saving}
           onClick={async () => {
@@ -177,6 +198,23 @@ export function Editor({ member, profile, close }: { member?: Member; profile: P
           {t(member ? 'save' : 'hire')}
         </button>
       </footer>
+      {member && leaving && <Modal title={t('leaveMember')} close={() => setLeaving(false)}>
+        <p>{t('leaveExplanation', { name: member.name })}</p>
+        {!!duties.length && <label>
+          {t('handOffDuty', { duty: duties.map(duty => t(duty === 'line' ? 'dutyLine' : 'dutyPayments')).join(lang === 'zh-TW' ? '、' : ' and ') })}
+          <select value={replacement} onChange={event => setReplacement(event.target.value)}>
+            {office.members.filter(m => m.id !== member.id).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+          </select>
+        </label>}
+        <footer>
+          <button onClick={() => setLeaving(false)}>{t('cancel')}</button>
+          <button className="primary" disabled={saving} onClick={async () => {
+            setSaving(true)
+            if (await act(window.office.leaveMember(member.id, duties.length ? replacement : undefined))) close()
+            else setSaving(false)
+          }}>{t('leaveConfirm')}</button>
+        </footer>
+      </Modal>}
     </Modal>
   )
 }

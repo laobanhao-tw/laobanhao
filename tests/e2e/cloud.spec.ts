@@ -532,3 +532,131 @@ test('answer two questions, revise a draft and manage what the teammate remember
     rmSync(dir, { force: true, recursive: true })
   }
 })
+
+test('keeps a conversation, queues two turns in order, cancels another and sends directly', async () => {
+  const mock = cloudFake(() => url)
+  mock.freeLeftToday = 30
+  mkdirSync('.cache', { recursive: true })
+  const server = createServer(mock.handle)
+  const dir = mkdtempSync(resolve('.cache', 'office-flow-'))
+  let app: ElectronApplication | undefined
+  let url: string
+  let release: (() => void) | undefined
+  const first = '先寫春日市集公告'
+  const second = '接著補上取貨資訊'
+  const third = '再加上營業時間'
+  const canceled = '這則訊息要取消'
+  const direct = '請單獨寫退貨說明'
+  try {
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    url = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
+    app = await _electron.launch({
+      args: [...(process.platform === 'linux' ? ['--no-sandbox'] : []), '--user-data-dir=' + dir, resolve('.')],
+      env: { ...process.env, LAOBANHAO_CLOUD_URL: url, LAOBANHAO_SITE_URL: url, LAOBANHAO_LINE_API: url },
+    })
+    const page = await app.firstWindow()
+    await page.getByRole('heading', { name: '歡迎來到你的辦公室' }).waitFor()
+    page.on('pageerror', error => mock.errors.push(error.message))
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.evaluate(async () => window.office.setup({
+      ownerName: '明美', businessName: '春日雜貨店', businessKind: 'retail', language: 'zh-TW', defaultEngine: 'builtin',
+    }, [
+      { name: '小樂', roleId: 'assistant', look: { shirt: '#009e93', seed: 1 } },
+      { name: '小米', roleId: 'aftersales', look: { shirt: '#2864ea', seed: 2 } },
+    ]))
+    const read = () => page.evaluate(() => window.office.read())
+    const log = page.getByRole('log', { name: '對話' })
+    const expand = page.getByRole('button', { name: '看完整對話' })
+    const back = page.getByRole('button', { name: '回到辦公室' })
+    // Each character's height, and how far its own name plate reaches up over it.
+    const characters = () => page.locator('.tiles .desk').evaluateAll(desks => desks.map(desk => {
+      const person = desk.querySelector('.person')!.getBoundingClientRect()
+      return [Math.round(person.height), Math.round(person.bottom - desk.querySelector('.plate')!.getBoundingClientRect().top)]
+    }))
+    await page.evaluate(() => window.office.dismissFirstDay())
+    await expect(page.getByRole('region', { name: '第一天' })).toHaveCount(0)
+    expect(await page.evaluate(() => [innerWidth, innerHeight])).toEqual([1320, 828])
+    const without = await characters()
+    const box = page.getByRole('textbox', { name: '交代工作給助理' })
+    async function send(text: string) {
+      await box.fill(text)
+      await page.getByRole('button', { name: '交給助理', exact: true }).click()
+      await expect(box).toBeEmpty()
+    }
+
+    release = mock.holdNextWork()
+    await send(first)
+    await expect.poll(() => mock.workPrompts.length).toBe(1)
+    await send(second)
+    await send(third)
+    await send(canceled)
+    await expand.click()
+    await expect(log).toBeFocused()
+    await expect(page.locator('.floor')).toBeHidden()
+    await expect(log.getByText('排隊中', { exact: true })).toHaveCount(3)
+    await log.locator('.turn', { hasText: canceled }).getByRole('button', { name: '取消排隊' }).click()
+    await expect(log).not.toContainText(canceled)
+    await expect(log.getByText('排隊中', { exact: true })).toHaveCount(2)
+    release()
+    await expect.poll(async () => (await read()).tasks.map(task => task.status)).toEqual(['done', 'done', 'done'])
+
+    const payloads = () => mock.workPrompts.map(prompt =>
+      JSON.parse(prompt.split('<quoted-conversation>\n').at(-1)!.split('\n</quoted-conversation>')[0]))
+    const plans = payloads().filter(data => data.team)
+    expect(plans.map(data => data.ownerRequest)).toEqual([first, second, third])
+    expect(plans[1]['先前對話']).toEqual([{ owner: first, assistant: freeSummary }])
+    expect(plans[2]['先前對話'].map((pair: { owner: string }) => pair.owner)).toEqual([first, second])
+    await expect(log.locator('.owner-message p')).toHaveText([first, second, third])
+    expect(await page.locator('.board').evaluate(board => board.scrollHeight <= board.clientHeight)).toBe(true)
+    // The open thread takes the floor's place, scrolls to the oldest turn, and closes both ways.
+    if (screenshots) await page.screenshot({ path: 'docs/screenshots/conversation-open.png' })
+    await log.evaluate(list => list.scrollTo(0, 0))
+    await expect(log.locator('.turn').first().locator('.owner-message')).toBeInViewport({ ratio: 1 })
+    await back.click()
+    await expect(page.locator('.floor')).toBeVisible()
+    await expect(log).toHaveCount(0)
+    await expect(expand).toBeFocused()
+    await expand.press('Enter')
+    await expect(log).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(expand).toBeFocused()
+    // Collapsed: only the newest exchange, and the desks keep their size with no plate over its character.
+    await expect(page.locator('.latest-owner')).toContainText(third)
+    await expect(page.locator('.latest-reply')).toContainText('小樂 ' + freeSummary)
+    const now = await characters()
+    for (const [index, [height, overlap]] of now.entries()) {
+      expect(height).toBeGreaterThanOrEqual(without[index][0])
+      expect(overlap).toBeLessThanOrEqual(9)
+    }
+    if (screenshots) await page.screenshot({ path: 'docs/screenshots/conversation.png' })
+    await expand.click()
+    await send('收起對話看大家工作')
+    await expect(log).toHaveCount(0)
+    await expect.poll(async () => (await read()).tasks[0]?.status).toBe('done')
+
+    await page.getByRole('button', { name: '開始新話題' }).click()
+    await expand.click()
+    await expect(log.getByText('新話題', { exact: true })).toBeVisible()
+    await back.click()
+    await page.getByRole('button', { name: /售後客服.*小米/ }).click()
+    const editor = page.getByRole('dialog', { name: '編輯夥伴' })
+    await editor.getByRole('textbox', { name: '直接交代給小米' }).fill(direct)
+    await editor.getByRole('button', { name: '交給夥伴', exact: true }).click()
+    await expect.poll(async () => (await read()).tasks[0]?.status).toBe('done')
+    const request = payloads().filter(data => data.ownerRequest === direct)
+    expect(request).toEqual([{ ownerRequest: direct, assignment: direct }])
+    await expand.click()
+    await expect(log.locator('.turn', { hasText: direct })).toContainText('直接交代給小米')
+    expect(mock.errors).toEqual([])
+  } finally {
+    release?.()
+    try { await app?.close() } finally {
+      if (server.listening) {
+        server.closeAllConnections()
+        await new Promise<void>(done => server.close(() => done()))
+      }
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+})

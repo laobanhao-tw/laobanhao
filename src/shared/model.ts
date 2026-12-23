@@ -1,3 +1,4 @@
+import type { CustomPosition } from './roles'
 import type { Reading } from './screenshots'
 import type { Business, BusinessNote } from './business'
 import type { FinanceAction, FinanceView, MailIssue } from './finance'
@@ -57,6 +58,8 @@ export type Profile = {
   usePoints?: boolean
   business?: Business
   businessNudgeDismissed?: boolean
+  notifyOnCompletion?: boolean
+  firstDay?: { submitted?: boolean; reviewed?: boolean; dismissed?: boolean; completed?: boolean }
 }
 export type Look = { seed: number; shirt: string }
 export type Tile = { x: number; y: number }
@@ -66,7 +69,7 @@ export const instructionsLimit = 2000
 export const validModelName = (value: unknown): value is string =>
   typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}$/.test(value)
 export const hasModelChoice = (engine: Engine) => engine !== 'builtin' && engine !== 'demo'
-export type Hire = { name: string; roleId: string; engine?: Engine; model?: string; instructions?: string; screenshotInstructions?: [start: number, end: number]; memory?: string[]; look: Look }
+export type Hire = { name: string; roleId: string; customPosition?: CustomPosition; engine?: Engine; model?: string; instructions?: string; screenshotInstructions?: [start: number, end: number]; memory?: string[]; look: Look }
 export type Member = Hire & { id: string; isAssistant: boolean; desk: Tile }
 export type Status = 'working' | 'done' | 'problem'
 export type Failure = {
@@ -86,7 +89,13 @@ export type Task = {
   text: string
   screenshotText?: string
   createdAt: string
-  status: Status
+  status: Status | 'queued'
+  topic?: number
+  directTo?: string
+  originalRecipient?: string
+  interrupted?: boolean
+  notified?: boolean
+  phase?: 'planning' | 'summary'
   steps: Step[]
   summary: string
   failure?: Failure
@@ -106,7 +115,17 @@ export type Draft = {
   revising?: boolean
   revisionFailure?: Failure
 }
-export type Office = { profile: Profile | null; members: Member[]; furniture: Decoration[]; tasks: Task[]; drafts: Draft[] }
+export type Duty = 'line' | 'payments'
+export type Office = {
+  formerMembers?: Member[]
+  dutyOwners?: Partial<Record<Duty, string>>
+  topic?: number
+  profile: Profile | null
+  members: Member[]
+  furniture: Decoration[]
+  tasks: Task[]
+  drafts: Draft[]
+}
 export type UpdateState = {
   status: 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'ready' | 'manual' | 'error'
   version?: string
@@ -137,7 +156,7 @@ export type LineAction =
   | { type: 'skip'; id: string; text: string }
   | { type: 'send'; id: string; text: string; route: 'reply' | 'push' }
   | { type: 'broadcast'; id: string; text: string }
-export type OfficeView = Office & { canSee?: boolean; line?: LineView; pricing?: string; cloud?: CloudView; currentVersion?: string; update?: UpdateState }
+export type OfficeView = Office & { liveDuties?: Duty[]; canSee?: boolean; line?: LineView; pricing?: string; cloud?: CloudView; currentVersion?: string; update?: UpdateState }
 export type API = {
   bankHost?(url: string): Promise<string>
   finance?(action: FinanceAction): Promise<FinanceView | MailIssue>
@@ -153,16 +172,20 @@ export type API = {
   openHelp(url: string): Promise<void>
   saveKey(key: string): Promise<void>
   setup(profile: Profile, team: Hire[]): Promise<void>
-  settings(language: Language, engine: Engine, usePoints?: boolean): Promise<void>
+  settings(language: Language, engine: Engine, usePoints?: boolean, notifyOnCompletion?: boolean): Promise<void>
   member(hire: Hire, id?: string): Promise<void>
   addFurniture(kind: Decoration['kind']): Promise<void>
   removeFurniture(id: string): Promise<void>
   move(id: string, tile: Tile): Promise<void>
   saveBusiness(business: Business, originalNotes?: BusinessNote[]): Promise<void>
-  dismissBusinessNudge(): Promise<void>
+  dismissFirstDay(): Promise<void>
   organizeBusiness(text: string): Promise<Business | undefined>
   see(input: Reading): Promise<{ text: string } | { error: Failure['kind'] | 'screenshotUnavailable' }>
-  submit(text: string, screenshotText?: string): Promise<void>
+  submit(text: string, screenshotText?: string, memberId?: string): Promise<'queueFull' | undefined>
+  newTopic(): Promise<void>
+  cancelTask(id: string): Promise<void>
+  redoTask(id: string): Promise<void>
+  leaveMember(id: string, replacement?: string): Promise<void>
   retryStep(taskId: string, index: number): Promise<void>
   reviseDraft(id: string, body: string, revision: Revision): Promise<boolean>
   skipQuestions(id: string): Promise<void>

@@ -70,6 +70,17 @@ async function layout(page: Page) {
   })).toEqual([])
 }
 
+// The first-day guide is one line above the task box, and the box with its button shows without scrolling.
+async function guideAboveBox(page: Page, name = '第一天') {
+  const guide = page.getByRole('region', { name })
+  await expect(guide).toBeInViewport({ ratio: 1 })
+  await expect(page.locator('.composer textarea')).toBeInViewport({ ratio: 1 })
+  await expect(page.locator('.composer button.primary')).toBeInViewport({ ratio: 1 })
+  const line = (await guide.boundingBox())!
+  expect(line.height).toBeLessThanOrEqual(60)
+  expect(line.y + line.height).toBeLessThanOrEqual((await page.locator('.composer textarea').boundingBox())!.y)
+}
+
 async function setup(page: Page, phone = true) {
   const next = async () => {
     if (phone) await layout(page)
@@ -111,6 +122,11 @@ test('phone office, drafts, cloud, touch seating and persistence', async ({ page
   await hire.getByRole('button', { name: '聘請夥伴', exact: true }).tap()
   await expect(page.locator('.desk')).toHaveCount(4)
   await layout(page)
+  expect(await page.evaluate(() => {
+    const bottom = document.querySelector('.board')!.getBoundingClientRect().bottom
+    return [...document.querySelectorAll('.tiles .desk')].filter(desk => desk.getBoundingClientRect().bottom > bottom).length
+  })).toBe(0)
+  await guideAboveBox(page)
   await snap(page, 'office')
   await box.fill('第一行\n第二行\n第三行\n第四行')
   await expect.poll(() => box.evaluate(e => e.clientHeight)).toBeGreaterThan(85)
@@ -215,7 +231,7 @@ test('default office fits short phones without scrolling', async ({ page }) => {
     // The worst ordinary case: a status line under the composer heading.
     await page.evaluate(() => {
       const line = Object.assign(document.createElement('p'), { className: 'summary', textContent: '今天的免費次數已用完' })
-      document.querySelector('.composer [aria-live]')!.replaceChildren(line)
+      document.querySelector('.composer .conversation-bar')!.after(line)
     })
     await layout(page)
     expect(await page.evaluate(() => {
@@ -223,10 +239,14 @@ test('default office fits short phones without scrolling', async ({ page }) => {
       const plates = [...document.querySelectorAll('.tiles .plate')]
       return [plates.length, plates.filter(plate => plate.getBoundingClientRect().bottom > bottom).length]
     })).toEqual([4, 0])
-    // The task box stays on the first screen even with the shop-details nudge and screenshot controls.
-    await expect(page.locator('.composer textarea')).toBeInViewport({ ratio: 1 })
+    // The task box stays on the first screen with the first-day strip and screenshot controls.
+    await guideAboveBox(page)
     await page.screenshot({ path: `test-results/phone-short-${width}.png` })
   }
+  // English labels are longer and must still leave the box on screen.
+  await page.evaluate(() => window.office.settings('en', 'demo'))
+  await expect(page.getByRole('region', { name: 'First day' })).toBeVisible()
+  await guideAboveBox(page, 'First day')
 })
 
 test('offline shell, waiting update, and explicit recovery from damaged storage', async ({ page, context }) => {
@@ -272,7 +292,7 @@ test.describe('desktop width', () => {
 
 test('business details fit both phone sizes and persist after closing settings', async ({ page }) => {
   await setup(page)
-  await expect(page.locator('.business-nudge')).toBeVisible()
+  await expect(page.getByRole('region', { name: '第一天' })).toBeVisible()
   await page.locator('.phone-tabs').getByRole('button', { name: '設定', exact: true }).tap()
   const settings = page.getByRole('dialog', { name: '設定' })
   await settings.getByRole('button', { name: '店家資料', exact: true }).tap()
@@ -287,12 +307,12 @@ test('business details fit both phone sizes and persist after closing settings',
   await business.getByLabel('主要商品或服務與價格').fill('手作茶杯 NT$380')
   await business.getByRole('button', { name: '儲存', exact: true }).tap()
   await settings.getByRole('button', { name: '關閉', exact: true }).tap()
-  await page.locator('.business-nudge').getByRole('button', { name: '略過', exact: true }).tap()
+  await page.getByRole('region', { name: '第一天' }).getByRole('button', { name: '不用了', exact: true }).tap()
   await page.reload()
-  await expect(page.locator('.business-nudge')).toHaveCount(0)
+  await expect(page.getByRole('region', { name: '第一天' })).toHaveCount(0)
   expect((await read(page)).profile).toMatchObject({
     business: { products: '手作茶杯 NT$380' },
-    businessNudgeDismissed: true,
+    firstDay: { dismissed: true },
   })
 })
 
@@ -323,3 +343,61 @@ test('owner questions and revision controls fit both short phone sizes', async (
   await expect(card.locator('.snippet')).toHaveText('週六開店，請到市集入口取貨。')
   await expect(drafts.locator('.question-count')).toHaveCount(0)
 })
+
+for (const [width, height] of [[390, 844], [390, 664], [360, 640]]) {
+  test(`phone conversation, queue and teammate card fit ${width} × ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await page.evaluate(async dismiss => {
+      await window.office.setup({
+        ownerName: '明美', businessName: '春日雜貨店', businessKind: 'retail', language: 'zh-TW', defaultEngine: 'builtin',
+      }, [
+        { name: '小樂', roleId: 'assistant', look: { shirt: '#009e93', seed: 1 } },
+        { name: '小米', roleId: 'aftersales', look: { shirt: '#2864ea', seed: 2 } },
+      ])
+      // The tall run keeps the first-day guide: its third step and a thread share the screen.
+      if (dismiss) await window.office.dismissFirstDay()
+    }, height < 760)
+    mock.freeLeftToday = 12
+    const release = mock.holdNextWork()
+    const log = page.getByRole('log', { name: '對話' })
+    const box = page.getByRole('textbox', { name: '交代工作給助理' })
+    try {
+      await box.fill('幫我寫週末市集的公告')
+      await button(page, '交給助理').tap()
+      await expect.poll(() => mock.workPrompts.length).toBe(1)
+      await box.fill('也準備一段取貨說明')
+      await button(page, '交給助理').tap()
+      await page.getByRole('button', { name: '看完整對話' }).tap()
+      await expect(log.getByText('排隊中', { exact: true })).toBeInViewport()
+      expect(await page.locator('.thread').boundingBox()).toEqual({ x: 0, y: 0, width, height })
+      await layout(page)
+      await expect.poll(() => page.locator('.conversation').evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
+      await log.getByRole('button', { name: '取消排隊', exact: true }).tap()
+      await expect(log.getByText('排隊中', { exact: true })).toHaveCount(0)
+      await page.getByRole('button', { name: '回到辦公室' }).tap()
+      await expect(log).toHaveCount(0)
+    } finally {
+      release()
+    }
+    await expect.poll(async () => (await read(page)).tasks[0]?.status).toBe('done')
+    // With a thread the box stays on screen at every size, and the assistant's name is never cut.
+    await expect(page.locator('.latest-reply')).toContainText(freeSummary)
+    await expect(box).toBeInViewport({ ratio: 1 })
+    await expect(page.locator('.composer button.primary')).toBeInViewport({ ratio: 1 })
+    expect(await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.composer strong, .composer small')]
+      .filter(el => el.textContent!.startsWith('小樂'))
+      .map(el => el.getBoundingClientRect().right <= el.parentElement!.getBoundingClientRect().right + 1 &&
+        el.scrollWidth <= el.clientWidth + (el.clientWidth ? 1 : el.scrollWidth)))).toEqual([true])
+    await layout(page)
+    await page.getByRole('button', { name: /售後客服.*小米/ }).tap()
+    const teammate = page.getByRole('dialog', { name: '編輯夥伴' })
+    await expect(teammate.getByRole('textbox', { name: '直接交代給小米' })).toBeInViewport()
+    await expect.poll(() => teammate.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
+    await layout(page)
+    await teammate.getByRole('textbox', { name: '直接交代給小米' }).fill('請補一段退貨說明')
+    await teammate.getByRole('button', { name: '交給夥伴', exact: true }).tap()
+    await expect.poll(async () => (await read(page)).tasks[0]?.status).toBe('done')
+    await page.getByRole('button', { name: '看完整對話' }).tap()
+    await expect(log.locator('.turn', { hasText: '請補一段退貨說明' })).toContainText('直接交代給小米')
+  })
+}

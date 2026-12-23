@@ -2,7 +2,7 @@ import type { SafeStorage } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { taipeiDate, validAmount, validLast, validDate, type Ledger, type FinanceAction, type FinanceView, type Entry } from '../shared/finance'
+import { hasPaymentWork, taipeiDate, validAmount, validLast, validDate, type Ledger, type FinanceAction, type FinanceView, type Entry } from '../shared/finance'
 import { bankUrl } from './bankGuard'
 import { write } from './packs'
 
@@ -68,14 +68,17 @@ export const depositCutoff = () => taipeiDate(Date.now() - 180 * day)
 
 export function financeStore(root: string, storage: Storage, test = false) {
   const file = join(root, 'finance.bin')
+  function load(): Ledger {
+    requireEncryption(storage)
+    return existsSync(file) ? JSON.parse(storage.decryptString(readFileSync(file))) : empty()
+  }
   function run(a: FinanceAction, lineItem?: (id: string) => boolean): FinanceView {
     if (a.type === 'clear') {
       rmSync(file + '.tmp', { force: true })
       rmSync(file, { force: true })
       return { ...empty(), choices: [] }
     }
-    requireEncryption(storage)
-    const data: Ledger = existsSync(file) ? JSON.parse(storage.decryptString(readFileSync(file))) : empty()
+    const data = load()
     const cutoff = depositCutoff()
     const kept = data.deposits.filter(d => d.date >= cutoff)
     const pruned = kept.length !== data.deposits.length
@@ -160,5 +163,5 @@ export function financeStore(root: string, storage: Storage, test = false) {
       write(file, storage.encryptString(JSON.stringify(data)))
     return { ...data, choices }
   }
-  return run
+  return Object.assign(run, { hasDuty: () => existsSync(file) && hasPaymentWork(load()) })
 }
