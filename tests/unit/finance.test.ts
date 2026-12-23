@@ -88,6 +88,20 @@ it('validates hostile inputs and projects accepted fields before storage', () =>
   expect(add({ ...payment, amount: 1, last: '' }).status).toBe('waiting')
 })
 
+it('validates mail sources and skips ledger writes for duplicate-only imports', () => {
+  const { run, storage } = fixture()
+  const prefix = 'mail:' + 'a'.repeat(32)
+  const notice = { ...row, source: prefix + ':0' }
+  for (const source of [null, 1, '', 'mail:a:0', prefix.toUpperCase() + ':0', prefix + ':1000', prefix + ':-1']) {
+    expect(() => run({ type: 'import', rows: [{ ...row, source: source as string }] })).toThrow()
+  }
+  const first = run({ type: 'import', rows: [notice, row, row] })
+  expect(first.deposits).toHaveLength(3)
+  expect(run({ type: 'import', rows: [notice] })).toEqual(first)
+  expect(() => run({ type: 'import', rows: [{ ...notice, memo: '\0' }] })).toThrow()
+  expect(storage.encryptString).toHaveBeenCalledTimes(1)
+})
+
 it.each([[-2, false], [-1, true], [0, true], [14, true], [15, false]] as const)(
   'matches the inclusive Taipei calendar window at day %i', (offset, match) => {
     const { add, imported } = fixture()

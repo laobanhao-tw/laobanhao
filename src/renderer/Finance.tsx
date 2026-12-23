@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { csvDeposits, decodeCsv, detectColumns, needsPicker, parseNotices, paymentHints, type Columns, type DepositRow } from '../shared/deposits'
 import { taipeiDate, validAmount, validDate, validLast, type Entry, type FinanceAction, type FinanceView } from '../shared/finance'
-import type { LineItem } from '../shared/model'
+import { helpPages, type LineItem } from '../shared/model'
 import type { Key } from '../shared/i18n'
 import { Modal } from './Controls'
-import { t, useOffice } from './state'
+import { act, t, useOffice } from './state'
 
 type Panel = 'waiting' | 'deposits' | 'financeSettings'
-type Popup = 'paymentAdd' | 'paymentEdit' | 'bankEnable' | 'bankAddress' | 'financeClear' | 'depositPaste' | 'depositColumns' | 'depositPreview'
+type Popup = 'mailSetup' | 'paymentAdd' | 'paymentEdit' | 'bankEnable' | 'bankAddress' | 'financeClear' | 'depositPaste' | 'depositColumns' | 'depositPreview'
 type State = { data?: FinanceView; panel?: Panel; popup?: Popup; item?: LineItem; rows?: DepositRow[]; previewId?: number; error?: Key; busy?: boolean }
 export const useFinance = create<State>(() => ({}))
 const set = useFinance.setState
@@ -19,11 +19,12 @@ export function openFinance(item?: LineItem) {
 }
 async function run(action: FinanceAction) {
   const read = action.type === 'read'
-  if (useFinance.getState().busy) return false
+  if (useFinance.getState().busy && action.type !== 'mailOff' && action.type !== 'clear') return false
   if (!read) set({ busy: true, error: undefined })
   try {
     const data = await window.office.finance!(action)
-    set({ data, error: undefined })
+    if (typeof data === 'string') { set({ error: data }); return false }
+    set(read ? { data } : { data, error: undefined })
     return true
   } catch {
     if (read) set({ data: undefined })
@@ -134,18 +135,39 @@ function Deposits({ rows, data, importing = false }: { rows: DepositRow[]; data:
         onClick={async () => { if (await run({ type: 'import', rows: selected })) dismiss() }}>{t('depositImport')}</button></footer>}
   </>
 }
-function Risk() {
+function Risk({ mailbox = false }: { mailbox?: boolean }) {
   const [checks, change] = useState([false, false, false])
-  return <>
-    <p>{t('bankIntro')}</p>
-    {(['bankRisk1', 'bankRisk2', 'bankRisk3'] as const).map((key, i) =>
+  const { busy, error, data } = useFinance()
+  const saved = data?.mail
+  const risks = mailbox ? ['mailRisk1', 'mailRisk2', 'mailRisk3'] as const : ['bankRisk1', 'bankRisk2', 'bankRisk3'] as const
+  return <form autoComplete="off" onSubmit={async e => {
+    e.preventDefault()
+    if (mailbox) {
+      const form = new FormData(e.currentTarget)
+      const senders = String(form.get('senders')).split('\n').map(s => s.trim()).filter(Boolean)
+      if (await run({ type: 'mail', user: String(form.get('user')).trim(), pass: String(form.get('pass')), senders, checks })) dismiss()
+    } else if (await run({ type: 'enable', checks })) { dismiss(); set({ panel: 'waiting' }) }
+  }}>
+    {mailbox ? <>
+      <div className="finance-pair">
+        <label>{t('mailUser')}<input name="user" type="email" autoComplete="off" required maxLength={254} defaultValue={saved?.user} /></label>
+        <label>{t('mailPass')}<input name="pass" type="password" autoComplete="off" required pattern="( *[a-zA-Z]){16} *" /></label>
+      </div>
+      <div className="finance-line">
+        <button type="button" className="link" onClick={() => act(window.office.openHelp(helpPages.appPasswords), 'openError')}>{t('mailHelp')}</button>
+        <small>{t('mailSteps')}</small>
+      </div>
+      <label>{t('mailSenders')}<textarea name="senders" required rows={2} autoComplete="off"
+        placeholder={t('mailLines')} defaultValue={saved?.senders.join('\n')} /></label>
+      <p>{t('mailSenderHelp')}</p>
+    </> : <p>{t('bankIntro')}</p>}
+    {risks.map((key, i) =>
       <label key={key} className="finance-check"><input type="checkbox" checked={checks[i]} onChange={e =>
         change(checks.map((v, n) => n === i ? e.target.checked : v))} />{t(key)}</label>)}
-    <footer><button onClick={dismiss}>{t('cancel')}</button><button className="primary" disabled={!checks.every(Boolean)}
-      onClick={async () => {
-        if (await run({ type: 'enable', checks })) { dismiss(); set({ panel: 'waiting' }) }
-      }}>{t('bankConsent')}</button></footer>
-  </>
+    {mailbox && error && <p role="alert">{t(error)}</p>}
+    <footer><button type="button" onClick={dismiss}>{t('cancel')}</button>
+      <button className="primary" disabled={busy || !checks.every(Boolean)}>{t(mailbox ? 'save' : 'bankConsent')}</button></footer>
+  </form>
 }
 function Address() {
   const [url, change] = useState('')
@@ -214,6 +236,8 @@ function LedgerList({ data, edit }: { data: FinanceView; edit: (entry: Entry) =>
   </>
 }
 function Options({ data }: { data: FinanceView }) {
+  const { mail } = data
+  const busy = useFinance(s => s.busy)
   return <>
     <label className="finance-check">
       <input type="checkbox" checked={data.automatic} onChange={e => run({ type: 'auto', enabled: e.target.checked })} />
@@ -226,6 +250,24 @@ function Options({ data }: { data: FinanceView }) {
       {data.acknowledged && data.address && <button onClick={() => set({ popup: 'bankAddress' })}>{t('bankRemember')}</button>}
     </div>
     <p>{t('bankInstructions')}</p>
+    <section className="finance-row">
+      <h3>{t('mailTitle')}</h3>
+      <p>{t('mailIntro')}</p>
+      {mail && <>
+        <div className="finance-line"><strong>{mail.user}</strong>
+          {mail.checked && <time>{t('mailChecked', { time: time(mail.checked) })}</time>}</div>
+        <p>{t('mailSenders')} · {mail.senders.join(', ')}</p>
+        {mail.skipped > 0 && <p role="status">{t('mailSkipped', { count: mail.skipped })}</p>}
+        {mail.error && <p role="alert">{t(mail.error)}</p>}
+      </>}
+      <div className="finance-line">
+        {(!mail || mail.error === 'mailAuth') && <button onClick={() => set({ popup: 'mailSetup', error: undefined })}>{t('mailSetup')}</button>}
+        {mail && <>
+          <button disabled={busy || mail.error === 'mailAuth'} onClick={() => run({ type: 'mailCheck' })}>{t('mailCheck')}</button>
+          <button className="plain finance-delete" onClick={() => run({ type: 'mailOff' })}>{t('mailOff')}</button>
+        </>}
+      </div>
+    </section>
     <button className="plain finance-delete" onClick={() => set({ popup: 'financeClear' })}>{t('financeClear')}</button>
   </>
 }
@@ -272,8 +314,9 @@ function Screen({ data, panel }: { data: FinanceView; panel: Panel }) {
       <Deposits data={data} rows={data.deposits} /> :
       <LedgerList data={data} edit={e => { select(e); set({ popup: 'paymentEdit' }) }} />}
     <p className="finance-later">{t('financeLater')}</p>
-    {mounted && popup && <Modal key={popup} title={t(popup)} close={dismiss} wide={popup === 'depositPreview'}>
-      {error && <p role="alert">{t(error)}</p>}
+    {mounted && popup && <Modal key={popup} title={t(popup)} close={dismiss} wide={popup === 'depositPreview' || popup === 'mailSetup'}>
+      {error && popup !== 'mailSetup' && <p role="alert">{t(error)}</p>}
+      {popup === 'mailSetup' && <Risk mailbox />}
       {popup === 'bankEnable' && <Risk />}
       {popup === 'bankAddress' && <Address />}
       {popup === 'paymentAdd' && <PaymentFields item={item} />}
@@ -302,12 +345,15 @@ export function Finance() {
   useEffect(() => {
     void run({ type: 'read' })
     const off = window.office.onBankPreview!(preview)
+    const offChange = window.office.onChange(() => {
+      if (useFinance.getState().data?.mail) void run({ type: 'read' })
+    })
     let today = taipeiDate(Date.now())
     const timer = setInterval(() => {
       const next = taipeiDate(Date.now())
       if (today !== next) { today = next; void run({ type: 'read' }) }
     }, 60000)
-    return () => { off(); clearInterval(timer) }
+    return () => { off(); offChange(); clearInterval(timer) }
   }, [])
   if (!panel) return null
   return <Modal title={t('finance')} wide close={() => { dismiss(); set({ panel: undefined }) }}>

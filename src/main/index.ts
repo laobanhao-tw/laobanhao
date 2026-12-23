@@ -2,6 +2,7 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, net, safeStorage, session, shell } from 'electron'
 import { autoUpdater } from 'electron-updater'
 import { financeStore } from './finance'
+import { mailbox, mailSource } from './mailbox'
 import { bankTest, bankUrl } from './bankGuard'
 import { openBank } from './bank'
 import { bookkeeper } from '../shared/finance'
@@ -107,9 +108,10 @@ app
       })
     if (cloud) line = lineClient(root, safeStorage, cloud, base, lineBase(app.isPackaged), officeView, key, () => net.isOnline(), notify)
     const test = bankTest(app.isPackaged)
-    const finance = financeStore(root, safeStorage, test)
+    const finance = mailbox(root, safeStorage, financeStore(root, safeStorage, test), mailSource(app.isPackaged), notify)
+    app.once('before-quit', finance.stop)
     let bank: BrowserWindow | undefined
-    win.on('closed', () => { line?.stop(); bank?.destroy() })
+    win.on('closed', () => { finance.stop(); line?.stop(); bank?.destroy() })
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     win.webContents.on('will-navigate', (event) => event.preventDefault())
     session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
@@ -128,7 +130,8 @@ app
         const data = officeView()
         requireValid(data.profile)
         const language = data.profile.language
-        const result = finance(action, id => !!line?.view()?.items.some(item => item.id === id && item.status === 'new'))
+        const result = await finance.run(action, id => !!line?.view()?.items.some(item => item.id === id && item.status === 'new'))
+        if (typeof result === 'string') return result
         if (action.type === 'clear' || action.type === 'disable') bank?.destroy()
         if (action.type === 'address' || action.type === 'open') {
           if (action.type === 'address') bank?.destroy()

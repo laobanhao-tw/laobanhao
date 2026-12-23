@@ -12,6 +12,66 @@ const team: Hire[] = [
   { roleId: 'books', name: '小美', look: { seed: 11, shirt: shirts[4] } },
 ]
 
+function launch(dir: string, env: Record<string, string>) {
+  return _electron.launch({
+    args: [
+      ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
+      ...(screenshots ? ['--force-device-scale-factor=2'] : []),
+      '--user-data-dir=' + dir, resolve('.'),
+    ],
+    env: { ...process.env, ...env, LAOBANHAO_CLOUD_URL: '' },
+    timeout: 20_000,
+  })
+}
+
+async function openFinance(app: ElectronApplication, errors: string[]) {
+  app.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()) })
+  const observe = (p: Page) => {
+    p.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()) })
+    p.on('pageerror', error => errors.push(error.message))
+  }
+  app.on('window', observe)
+  for (const p of app.windows()) observe(p)
+  const page = await app.firstWindow()
+  await app.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setContentSize(...size),
+    [screenshots ? 1280 : 1100, screenshots ? 800 : 700] as const)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  page.setDefaultTimeout(6500)
+  await page.getByRole('heading', { name: '歡迎來到你的辦公室' }).waitFor()
+  await page.evaluate(team => window.office.setup({
+    ownerName: '明美', businessName: '春日雜貨店', businessKind: 'retail', language: 'zh-TW', defaultEngine: 'demo',
+  }, team), team)
+  const { button } = controls(page)
+  await button('設定').click()
+  await button('收款核對').click()
+  return page
+}
+
+function controls(page: Page) {
+  const button = (name: string, scope: Locator | Page = page) => scope.getByRole('button', { name, exact: true })
+  const dialog = (name: string) => page.getByRole('dialog', { name, exact: true })
+  const finance = () => dialog('收款核對')
+
+  async function order(name: string, amount: string, lastFive: string) {
+    await button('新增待收款', finance()).click()
+    await page.getByLabel('客人或訂單名稱', { exact: true }).fill(name)
+    await page.getByLabel('金額（NT$）', { exact: true }).fill(amount)
+    await page.getByLabel('匯款帳號後五碼', { exact: true }).fill(lastFive)
+    await button('儲存', dialog('新增待收款')).click()
+    await expect(finance().getByText(name, { exact: true })).toBeVisible()
+  }
+
+  async function snap(name: 'finance-risk' | 'finance-list' | 'finance-mail' | 'finance-mail-setup') {
+    if (!screenshots) return
+    expect(await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio, document.documentElement.lang]))
+      .toEqual([1280, 800, 2, 'zh-TW'])
+    const png = await page.screenshot({ path: `docs/screenshots/${name}.png`, scale: 'device' })
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([2560, 1600])
+  }
+
+  return { button, dialog, finance, order, snap }
+}
+
 test('review bank, CSV and pasted receipts, reconcile orders, and clear finance data', async () => {
   const today = new Intl.DateTimeFormat('sv-SE', {
     timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -33,33 +93,13 @@ test('review bank, CSV and pasted receipts, reconcile orders, and clear finance 
   const errors: string[] = []
   let app: ElectronApplication | undefined
   let page!: Page
-  const button = (name: string, scope: Locator | Page = page) => scope.getByRole('button', { name, exact: true })
-  const dialog = (name: string) => page.getByRole('dialog', { name, exact: true })
-  const finance = () => dialog('收款核對')
-
-  async function order(name: string, amount: string, lastFive: string) {
-    await button('新增待收款', finance()).click()
-    await page.getByLabel('客人或訂單名稱', { exact: true }).fill(name)
-    await page.getByLabel('金額（NT$）', { exact: true }).fill(amount)
-    await page.getByLabel('匯款帳號後五碼', { exact: true }).fill(lastFive)
-    await button('儲存', dialog('新增待收款')).click()
-    await expect(finance().getByText(name, { exact: true })).toBeVisible()
-  }
-
   async function confirmImport(amount: string, lastFive: string) {
+    const { button, dialog } = controls(page)
     const preview = dialog('預覽入帳紀錄')
     await expect(preview).toContainText(amount)
     await expect(preview).toContainText(lastFive)
     await button('確認匯入', preview).click()
     await expect(preview).toBeHidden()
-  }
-
-  async function snap(name: 'finance-risk' | 'finance-list') {
-    if (!screenshots) return
-    expect(await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio, document.documentElement.lang]))
-      .toEqual([1280, 800, 2, 'zh-TW'])
-    const png = await page.screenshot({ path: `docs/screenshots/${name}.png`, scale: 'device' })
-    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([2560, 1600])
   }
 
   // The bank page is a child view, which a page screenshot cannot see: lay both captures out at the view's bounds.
@@ -86,33 +126,9 @@ test('review bank, CSV and pasted receipts, reconcile orders, and clear finance 
     server.listen(0, '127.0.0.1')
     await once(server, 'listening')
     const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/transactions`
-    app = await _electron.launch({
-      args: [
-        ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
-        ...(screenshots ? ['--force-device-scale-factor=2'] : []),
-        '--user-data-dir=' + dir, resolve('.'),
-      ],
-      env: { ...process.env, LAOBANHAO_BANK_TEST: '1', LAOBANHAO_CLOUD_URL: '' },
-      timeout: 20_000,
-    })
-    app.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()) })
-    const observe = (p: Page) => {
-      p.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()) })
-      p.on('pageerror', error => errors.push(error.message))
-    }
-    app.on('window', observe)
-    for (const p of app.windows()) observe(p)
-    page = await app.firstWindow()
-    await app.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setContentSize(...size),
-      [screenshots ? 1280 : 1100, screenshots ? 800 : 700] as const)
-    await page.emulateMedia({ reducedMotion: 'reduce' })
-    page.setDefaultTimeout(6500)
-    await page.getByRole('heading', { name: '歡迎來到你的辦公室' }).waitFor()
-    await page.evaluate(team => window.office.setup({
-      ownerName: '明美', businessName: '春日雜貨店', businessKind: 'retail', language: 'zh-TW', defaultEngine: 'demo',
-    }, team), team)
-    await button('設定').click()
-    await button('收款核對').click()
+    app = await launch(dir, { LAOBANHAO_BANK_TEST: '1' })
+    page = await openFinance(app, errors)
+    const { button, dialog, finance, order, snap } = controls(page)
     await order('手作茶具', '1280', '12345')
 
     for (const action of [{ type: 'open' }, { type: 'address', url, host: '127.0.0.1' }] as const) {
@@ -249,5 +265,68 @@ test('review bank, CSV and pasted receipts, reconcile orders, and clear finance 
       }
       rmSync(dir, { recursive: true, force: true })
     }
+  }
+})
+
+test('connect Gmail with consent, match a verified deposit and delete mailbox settings', async () => {
+  mkdirSync('.cache', { recursive: true })
+  const dir = mkdtempSync(resolve('.cache', 'mail-test-'))
+  const file = resolve(dir, 'mail.bin')
+  const errors: string[] = []
+  let app: ElectronApplication | undefined
+  try {
+    writeFileSync(resolve(dir, 'notice.eml'), [
+      'Received: from bank.tw by mx.google.com with ESMTPS',
+      'From: Bank <notice@bank.tw>', 'Date: ' + new Date().toUTCString(),
+      'Authentication-Results: mx.google.com; dmarc=pass header.from=bank.tw',
+      'Content-Type: text/plain; charset=utf-8', '', '入帳 NT$1,280 後五碼 12345',
+    ].join('\r\n'))
+    app = await launch(dir, { LAOBANHAO_MAIL_TEST: dir })
+    const page = await openFinance(app, errors)
+    const { button, dialog, finance, order, snap } = controls(page)
+    await order('手作茶具', '1280', '12345')
+    const entry = finance().locator('.finance-row').filter({ hasText: '手作茶具' })
+    await expect(entry).toContainText('待收款')
+    await button('對帳設定', finance()).click()
+    await button('設定信箱', finance()).click()
+    const setup = dialog('設定信箱')
+    await setup.getByLabel('Gmail 地址').fill('owner@example.com')
+    const password = setup.getByLabel('應用程式密碼', { exact: true })
+    await expect(password).toHaveAttribute('type', 'password')
+    await expect(password).toHaveAttribute('autocomplete', 'off')
+    await password.fill('xxxx xxxx xxxx xxxx')
+    await setup.getByLabel('銀行通知的寄件者').fill('notice@bank.tw')
+    const save = button('儲存', setup)
+    const checks = setup.getByRole('checkbox')
+    await expect(checks).toHaveCount(3)
+    await snap('finance-mail-setup')
+    for (const check of await checks.all()) {
+      await expect(save).toBeDisabled()
+      await check.check()
+    }
+    await save.click()
+    await expect(setup.getByRole('alert')).toHaveText('登入失敗，請重新產生應用程式密碼再設定一次')
+    expect(existsSync(file)).toBe(false)
+    await password.fill('abcd abcd abcd abcd')
+    await save.click()
+    await expect(setup).toBeHidden()
+    expect(existsSync(file)).toBe(true)
+    await expect(finance()).toContainText('owner@example.com')
+    await expect(finance()).toContainText('notice@bank.tw')
+    await expect(finance()).toContainText('上次檢查：')
+    await snap('finance-mail')
+    await button('待收款', finance()).click()
+    await expect(entry).toContainText('可能已收款')
+    await expect(entry).toContainText('信箱')
+    await button('入帳紀錄', finance()).click()
+    await expect(finance().getByRole('table')).toContainText('1,280')
+    await button('對帳設定', finance()).click()
+    await button('停用並刪除信箱設定', finance()).click()
+    await expect(button('設定信箱', finance())).toBeVisible()
+    await expect(finance()).not.toContainText('owner@example.com')
+    expect(existsSync(file)).toBe(false)
+    expect(errors).toEqual([])
+  } finally {
+    try { await app?.close() } finally { rmSync(dir, { recursive: true, force: true }) }
   }
 })
