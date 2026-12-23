@@ -8,7 +8,7 @@ import { channelId, answer, refund, refundDraft, routine, secret } from '../line
 import { archive, excel, word } from '../officeArchive'
 import { expectClearFloor } from './geometry'
 import { shirts } from '../../src/shared/model'
-import { screenshotDraft, cloudFake, pack, shopRole, preorder, updatedTitle, code, freeJob, freeDraft, freeSummary, packDraft, packSummary, busyJob } from '../cloudFake'
+import { screenshotDraft, revisedDraft, cloudFake, pack, shopRole, preorder, updatedTitle, code, freeJob, freeDraft, freeSummary, packDraft, packSummary, busyJob } from '../cloudFake'
 
 const screenshots = process.env.npm_lifecycle_event === 'screenshots'
 test('use built-in AI, redeem points and a pack, and reopen with the updated pack', async () => {
@@ -159,7 +159,7 @@ test('use built-in AI, redeem points and a pack, and reopen with the updated pac
     await submit(busyJob)
     await expect(alert).toContainText('AI 現在比較忙，請稍後再試')
     await expect(page.locator('aside .card')).toHaveCount(2)
-    expect(mock.pointRefunds).toBe(1)
+    expect(mock.pointRefunds).toBe(2)
     await button('設定').click()
     await balance(9)
     await expect(pointsPanel()).toContainText(/今日免費次數\s*3\s*[/／]\s*3/)
@@ -436,5 +436,99 @@ test('gates free attachments and reads paid pictures and files into business det
       }
       rmSync(dir, { recursive: true, force: true })
     }
+  }
+})
+
+test('answer two questions, revise a draft and manage what the teammate remembers', async () => {
+  let url: string
+  const mock = cloudFake(() => url)
+  mock.draftLoop = true
+  mock.points = 6
+  const server = createServer(mock.handle)
+  const dir = mkdtempSync(resolve('.cache', 'draft-loop-'))
+  let app: ElectronApplication | undefined
+  try {
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    app = await _electron.launch({
+      args: [...(process.platform === 'linux' ? ['--no-sandbox'] : []),
+        ...(screenshots ? ['--force-device-scale-factor=2'] : []), '--user-data-dir=' + dir, resolve('.')],
+      env: { ...process.env, LAOBANHAO_CLOUD_URL: url, LAOBANHAO_SITE_URL: url },
+    })
+    const page = await app.firstWindow()
+    page.on('pageerror', error => mock.errors.push(error.message))
+    page.on('console', msg => { if (msg.type() === 'error') mock.errors.push(msg.text()) })
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 800))
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const button = (name: string) => page.getByRole('button', { name, exact: true })
+    const snap = async (name: string) => {
+      if (screenshots) await page.screenshot({ path: `docs/screenshots/${name}.png`, scale: 'device' })
+    }
+    await expect(button('下一步')).toBeVisible()
+    await page.evaluate(shirt => window.office.setup({
+      ownerName: '明美', businessName: '春日雜貨店', language: 'zh-TW', businessKind: 'retail', defaultEngine: 'builtin',
+    }, [
+      { roleId: 'assistant', name: '米米', look: { seed: 1, shirt } },
+      { roleId: 'aftersales', name: '小晴', look: { seed: 2, shirt } },
+    ]), shirts[0])
+    await page.getByLabel('交代工作給助理', { exact: true }).fill(freeJob)
+    await button('交給助理').click()
+    const card = page.locator('aside .card').filter({ hasText: '小晴' })
+    const questions = card.getByRole('region', { name: '需要你回答' })
+    await expect(questions).toBeVisible()
+    await expect(page.locator('.desk-questions')).toHaveText('? 2')
+    await expect(card).not.toContainText('【需要老闆回答】')
+    await snap('needs-answer')
+    await questions.getByRole('button', { name: /週六.*建議/ }).click()
+    await questions.getByRole('textbox', { name: /取貨地點在哪裡/ }).fill('市集入口')
+    await questions.getByRole('button', { name: '送出回答' }).click()
+    await expect(card.locator('.snippet')).toHaveText(revisedDraft)
+    await expect(questions).toHaveCount(0)
+
+    await button('設定').click()
+    const settings = page.getByRole('dialog', { name: '設定' })
+    await settings.getByRole('button', { name: '店家資料' }).click()
+    const details = page.getByRole('dialog', { name: '店家資料' })
+    await expect(details.getByRole('heading', { name: '老闆說過的事' })).toBeVisible()
+    await expect(details.getByRole('textbox', { name: '回答', exact: true }).nth(0)).toHaveValue('週六')
+    await expect(details.getByRole('textbox', { name: '回答', exact: true }).nth(1)).toHaveValue('市集入口')
+    await details.getByRole('button', { name: '關閉' }).click()
+    await settings.getByRole('button', { name: '關閉' }).click()
+
+    await card.getByRole('button', { name: '上一版' }).click()
+    await expect(card.locator('.snippet')).toHaveText(freeDraft)
+    await card.getByRole('button', { name: '下一版' }).click()
+    await expect(card.locator('.snippet')).toHaveText(revisedDraft)
+    await card.getByRole('button', { name: '短一點', exact: true }).click()
+    await snap('revise-draft')
+    await card.getByRole('button', { name: '請夥伴修改' }).click()
+    await expect(card.locator('.snippet')).toHaveText('週六開店。')
+    await expect(card.getByText('以後都這樣做嗎？')).toHaveCount(0)
+    await card.getByRole('textbox', { name: /^想怎麼改/ }).fill('語氣輕鬆一點，不要用驚嘆號')
+    await card.getByRole('button', { name: '請夥伴修改' }).click()
+    await expect(card.locator('.snippet')).toHaveText('週六見，歡迎來逛逛。')
+    await card.getByRole('button', { name: '記住', exact: true }).click()
+
+    await page.locator('.desk').filter({ hasText: '小晴' }).click()
+    const editor = page.getByRole('dialog', { name: '編輯夥伴' })
+    const rule = editor.getByText('語氣輕鬆一點，不要用驚嘆號', { exact: true })
+    await expect(rule).toBeVisible()
+    await rule.scrollIntoViewIfNeeded()
+    await snap('teammate-memory')
+    await editor.getByRole('button', { name: '刪除這項' }).click()
+    await editor.getByRole('button', { name: '儲存' }).click()
+    await expect(editor).toHaveCount(0)
+    await page.locator('.desk').filter({ hasText: '小晴' }).click()
+    await expect(rule).toHaveCount(0)
+    expect(mock.charges).toHaveLength(6)
+    expect(mock.errors).toEqual([])
+  } finally {
+    await app?.close()
+    if (server.listening) {
+      server.closeAllConnections()
+      await new Promise<void>(done => server.close(() => done()))
+    }
+    rmSync(dir, { force: true, recursive: true })
   }
 })

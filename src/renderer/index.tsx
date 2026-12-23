@@ -3,7 +3,7 @@ import { ReadingDialog } from './Screenshots'
 import { useTaskScreenshots } from './TaskScreenshots'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { createRoot } from 'react-dom/client'
-import { freeSeats, helpPages, remainingSeats, seatLimit, shirts, type OfficeView, type Office, type Failure, type Draft, type Member, type Profile } from '../shared/model'
+import { freeSeats, helpPages, remainingSeats, seatLimit, shirts, type OfficeView, type Office, type Failure, type Draft, type Revision, type Member, type Profile } from '../shared/model'
 import { findRole } from '../shared/roles'
 import { channelLabel } from '../shared/i18n'
 import { DesktopOnly, InstallHelp, ReloadBar, web } from './Phone'
@@ -11,6 +11,8 @@ import { Jobs, Points, Problem } from './Cloud'
 import { Broadcast, LineCard, LineSettings, LineStatus, SentCard } from './Line'
 import { Finance, openFinance } from './Finance'
 import { Editor } from './Editor'
+import { OpenQuestions, RememberPrompt, ReviseField } from './DraftLoop'
+import { draftVersion } from '../core/draftLoop'
 import { Setup } from './Setup'
 import { Floor } from './office/Floor'
 import { Person } from './look/Person'
@@ -127,6 +129,9 @@ function History({ data, close }: { data: Office } & Close) {
               <strong>{data.members.find((m) => m.id === step.memberId)?.name}</strong> · {t(step.status)}
               <p>{step.instruction}</p>
               {step.failure && <Problem failure={step.failure} />}
+              {step.status === 'problem' && <button
+                disabled={data.tasks.some(task => task.status === 'working')}
+                onClick={() => act(window.office.retryStep(task.id, i), 'taskError')}>{t('retryStep')}</button>}
               <div className="body">{step.result}</div>
             </section>
           ))}
@@ -143,46 +148,96 @@ function History({ data, close }: { data: Office } & Close) {
     </Modal>
   )
 }
-function DraftActions({ draft, body, close }: { draft: Draft; body: string; close?: () => void }) {
+function DraftActions({ draft, body, editing, disabled, handled }: {
+  draft: Draft
+  body: string
+  editing?: boolean
+  disabled: boolean
+  handled: (action: 'copy' | 'save' | Draft['status']) => void
+}) {
   const [copied, set] = useState(false)
   useEffect(() => set(false), [body])
-  async function save(status: Draft['status']) {
-    if (await act(window.office.draft(draft.id, body, status))) close?.()
+  async function save(status: Draft['status'], action: 'save' | Draft['status'] = status) {
+    if (await act(window.office.draft(draft.id, body, status))) handled(action)
   }
   return (
     <div className="actions">
       {draft.status === 'new' && (
-        <button className="plain" onClick={() => save('dismissed')} disabled={!body.trim()}>
-          {t('dismiss')}
-        </button>
+        <button className="plain" onClick={() => save('dismissed')} disabled={disabled}>{t('dismiss')}</button>
       )}
-      <button
-        disabled={!body.trim()}
-        onClick={async () => set(await act(window.office.copyDraft(draft.id, body), 'copyError'))}
-      >
-        {t(copied ? 'copied' : 'copy')}
-      </button>
-      {close && (
-        <button disabled={!body.trim()} onClick={() => save(draft.status)}>
-          {t('save')}
-        </button>
-      )}
+      <button disabled={disabled} onClick={async () => {
+        const ok = await act(window.office.copyDraft(draft.id, body), 'copyError')
+        set(ok)
+        if (ok) handled('copy')
+      }}>{t(copied ? 'copied' : 'copy')}</button>
+      {editing && <button disabled={disabled} onClick={() => save(draft.status, 'save')}>{t('save')}</button>}
       {draft.status === 'new' && (
-        <button className={close ? 'primary' : undefined} disabled={!body.trim()} onClick={() => save('approved')}>
+        <button className={editing ? 'primary' : undefined} disabled={disabled} onClick={() => save('approved')}>
           {t('approve')}
         </button>
       )}
     </div>
   )
 }
-function DraftCard({ draft, member }: { draft: Draft; member: Member }) {
+function DraftCard({ draft, member, visible, showNew }: {
+  draft: Draft; member: Member; visible: boolean; showNew: () => void
+}) {
   const [open, show] = useState(false)
-  const [body, edit] = useState(draft.body)
+  const [back, step] = useState(0)
+  const [edited, edit] = useState<string>()
+  const [pending, setPending] = useState(false)
+  const [offer, setOffer] = useState<{ rule: string; close?: boolean }>()
   const lang = useOffice(s => s.lang)
   const title = draft.channel ? channelLabel(draft.channel, lang) : draft.title
   const help = draft.channel && <p className="hint">{t('paste', { channel: title })}</p>
-  return (
-    <article className="card">
+  const stored = draftVersion(draft, back)
+  const body = edited ?? stored
+  const busy = pending || !!draft.revising
+  const disabled = busy || !body.trim()
+  const versions = draft.versions?.length ?? 0
+  function close() {
+    show(false)
+    edit(undefined)
+    setOffer(undefined)
+  }
+  async function revise(revision: Revision, typed = false) {
+    setPending(true)
+    setOffer(undefined)
+    try {
+      const ok = await window.office.reviseDraft(draft.id, body, revision)
+      if (ok) {
+        showNew()
+        step(0)
+        edit(undefined)
+        if (typed && 'instruction' in revision) setOffer({ rule: revision.instruction })
+      }
+      return ok
+    } catch {
+      report('saveError')
+      return false
+    } finally {
+      setPending(false)
+    }
+  }
+  const questions = !back && draft.questions?.length ? (
+    <OpenQuestions key={JSON.stringify(draft.questions)} questions={draft.questions} disabled={disabled}
+      skip={() => window.office.skipQuestions(draft.id)} send={revision => void revise(revision)} />
+  ) : null
+  const changes = <>
+    {!!versions && <div className="draft-options" aria-label={t('draft')}>
+      <button disabled={busy || back >= versions} onClick={() => { step(back + 1); edit(undefined) }}>{t('previousVersion')}</button>
+      <button disabled={busy || !back} onClick={() => { step(back - 1); edit(undefined) }}>{t('nextVersion')}</button>
+    </div>}
+    <ReviseField disabled={disabled} revise={(instruction, typed) => revise({ instruction }, typed)} />
+    {busy && <p role="status">{t('revisingDraft')}</p>}
+    {!busy && draft.revisionFailure && <Problem failure={draft.revisionFailure} />}
+    {offer && <RememberPrompt memberId={member.id} instruction={offer.rule} close={() => {
+      if (offer.close) close()
+      else setOffer(undefined)
+    }} />}
+  </>
+  return <>
+    {visible && <article className="card">
       <div className="row">
         <Person {...member.look} />
         <div>
@@ -190,31 +245,43 @@ function DraftCard({ draft, member }: { draft: Draft; member: Member }) {
           {title !== member.name && <small>{member.name}</small>}
         </div>
       </div>
-      <p className="snippet">{draft.body}</p>
-      <button
-        className="link"
-        onClick={() => {
-          edit(draft.body)
-          show(true)
-        }}
-      >
-        {t('review')}
-      </button>
+      {!open && questions}
+      <p className="snippet">{stored}</p>
+      <button className="link" disabled={busy} onClick={() => show(true)}>{t('review')}</button>
       {help}
-      <DraftActions draft={draft} body={draft.body} />
-      {draft.status === 'approved' && <Broadcast draft={draft} />}
-      {open && (
-        <Modal title={title} close={() => show(false)} wide>
-          <label>
-            {t('draft')}
-            <textarea aria-label={t('draft')} rows={12} value={body} onChange={(e) => edit(e.target.value)} />
-          </label>
-          {help}
-          <DraftActions draft={draft} body={body} close={() => show(false)} />
-        </Modal>
-      )}
-    </article>
-  )
+      {!open && changes}
+      <DraftActions draft={draft} body={stored} disabled={busy || !stored.trim()} handled={action => {
+        if (action !== 'copy') step(0)
+      }} />
+      {draft.status === 'approved' && !busy && <Broadcast draft={draft} />}
+    </article>}
+    {open && <Modal title={title} close={close} wide>
+      {questions}
+      <label>
+        {t('draft')}
+        <textarea aria-label={t('draft')} rows={12} value={body} disabled={busy} onChange={event => edit(event.target.value)} />
+      </label>
+      {help}
+      {changes}
+      <DraftActions draft={draft} body={body} editing disabled={disabled} handled={action => {
+        if ((action === 'approved' || action === 'copy') && body.trim() !== stored.trim()) {
+          setOffer({ rule: '', close: action === 'approved' })
+          if (action === 'approved') { step(0); edit(undefined) }
+        } else if (action !== 'copy') {
+          step(0)
+          close()
+        }
+      }} />
+    </Modal>}
+  </>
+}
+function questionCount(data: Office) {
+  return data.drafts.reduce((count, draft) => count + (draft.questions?.length ?? 0), 0)
+}
+function QuestionCount({ count }: { count: number }) {
+  return <b className="count question-count" aria-label={t('openQuestionCount', { count })}>
+    <span aria-hidden="true">? </span>{count}
+  </b>
 }
 function Inbox({ data }: { data: OfficeView }) {
   const line = data.line?.active ? data.line : undefined
@@ -234,6 +301,7 @@ function Inbox({ data }: { data: OfficeView }) {
   const latest = data.tasks[0]
   const failures = latest?.failure ? [latest.failure] : latest?.steps.flatMap((s) => s.failure ?? []) ?? []
   const visible = data.drafts.filter((d) => d.status === tab)
+  const questions = questionCount(data)
   return (
     <aside>
       {approved > previous && (
@@ -250,6 +318,7 @@ function Inbox({ data }: { data: OfficeView }) {
       <div className="row">
         <h2>{t('inbox')}</h2>
         <b className="count">{waiting + data.drafts.filter((d) => d.status === 'new').length}</b>
+        {!!questions && <QuestionCount count={questions} />}
       </div>
       {line && <p className="line-today">{t('lineToday', { count: line.today, cap: line.cap })}</p>}
       {line && line.today >= line.cap && <p role="status">{t(line.cap === 50 ? 'lineFreeCap' : 'linePackCap')}</p>}
@@ -261,14 +330,15 @@ function Inbox({ data }: { data: OfficeView }) {
           </button>
         ))}
       </div>
-      <div className="cards" key={tab}>
+      <div className="cards">
         {failures.map((failure, i) => (
           <Problem key={i} failure={failure} />
         ))}
         {sent.map(item => <SentCard key={item.id} item={item} />)}
         {line && items.map(item => <LineCard key={item.id} item={item} line={line} />)}
-        {visible.map((d) => (
-          <DraftCard key={d.id} member={data.members.find((m) => m.id === d.memberId)!} draft={d} />
+        {data.drafts.map((d) => (
+          <DraftCard key={d.id} member={data.members.find((m) => m.id === d.memberId)!} draft={d}
+            visible={d.status === tab} showNew={() => select('new')} />
         ))}
         {!visible.length && !items.length && !sent.length && !failures.length && (
           <div className="empty">
@@ -380,7 +450,7 @@ function Desktop({ data }: { data: OfficeView }) {
       </header>
       <main className={drafts ? 'workspace show-drafts' : 'workspace'}>
         <div className="left">
-          <Floor members={data.members} furniture={data.furniture} task={task} edit={set} />
+          <Floor members={data.members} furniture={data.furniture} drafts={data.drafts} task={task} edit={set} />
           <section className="composer">
             {!profile.businessNudgeDismissed && Object.keys(profile.business ?? {}).length < 3 && (
               <section className="suggestion business-nudge">
@@ -443,7 +513,9 @@ function Desktop({ data }: { data: OfficeView }) {
       {web && <nav className="phone-tabs">
         <button aria-pressed={!drafts && panel !== 'settings'} onClick={() => showDrafts(false)}>{t('office')}</button>
         <button aria-pressed={drafts && panel !== 'settings'} onClick={() => showDrafts(true)}>
-          {t('phoneDrafts')}<b className="count">{data.drafts.filter(d => d.status === 'new').length}</b>
+          {t('phoneDrafts')}
+          {questionCount(data) > 0 ? <QuestionCount count={questionCount(data)} />
+            : <b className="count">{data.drafts.filter(d => d.status === 'new').length}</b>}
         </button>
         <button aria-pressed={panel === 'settings'} onClick={() => set('settings')}>{t('settings')}</button>
       </nav>}

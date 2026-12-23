@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { businessFields, businessLimits, type Business, type BusinessField } from '../shared/business'
+import { businessFields, businessLimits, learnedTextLimit, type Business, type BusinessField } from '../shared/business'
 import { Modal } from './Controls'
 import { ScreenshotArea } from './Screenshots'
 import { act, t } from './state'
@@ -41,6 +41,8 @@ export function BusinessFields({ fields, value, change, proposed, accept }: {
 
 export function BusinessDialog({ business, close }: { business?: Business; close: () => void }) {
   const [value, setValue] = useState<Business>(business ?? {})
+  const [originalNotes] = useState(() => business?.notes ?? [])
+  const notes = value.notes ?? []
   const [source, setSource] = useState('')
   const [proposed, setProposed] = useState<Business>()
   const [organizing, setOrganizing] = useState(false)
@@ -77,11 +79,33 @@ export function BusinessDialog({ business, close }: { business?: Business; close
           change(field, text)
           setProposed(current => ({ ...current, [field]: undefined }))
         }} />
+      {!!notes.length && <section className="learned-list">
+        <h3>{t('businessNotes')}</h3>
+        {notes.map((note, i) => (
+          <fieldset key={i}>
+            <label>{t('noteQuestion')}
+              <input value={note.q} maxLength={learnedTextLimit} onChange={event => {
+                const q = event.target.value
+                setValue({ ...value, notes: notes.map((n, j) => j === i ? { ...n, q } : n) })
+              }} />
+            </label>
+            <label>{t('noteAnswer')}
+              <input value={note.a} maxLength={learnedTextLimit} onChange={event => {
+                const a = event.target.value
+                setValue({ ...value, notes: notes.map((n, j) => j === i ? { ...n, a } : n) })
+              }} />
+            </label>
+            <button className="small" onClick={() => setValue({ ...value, notes: notes.filter((_, j) => i !== j) })}>
+              {t('deleteNote')}
+            </button>
+          </fieldset>
+        ))}
+      </section>}
       <footer>
         <button onClick={close}>{t('cancel')}</button>
-        <button className="primary" disabled={saving} onClick={async () => {
+        <button className="primary" disabled={saving || notes.some(note => !note.q.trim() || !note.a.trim())} onClick={async () => {
           setSaving(true)
-          if (await act(window.office.saveBusiness(value))) close()
+          if (await act(window.office.saveBusiness(value, originalNotes))) close()
           else setSaving(false)
         }}>{t('save')}</button>
       </footer>

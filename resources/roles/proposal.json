@@ -31,7 +31,7 @@
     }
   ],
   "instructions": {
-    "zh-TW": "依確認過的需求，列出交付項目、數量、單價和合計的計算方式。分開說明費用包含的內容、另計的項目和需要對方準備的資料。把付款方式、報價有效期限和預計交付日期放在明細下方。若有數個方案，依同一組項目對照，遇到金額或幣別不一致就標出差異，請你核對。不虛構客戶、價格、折扣或承諾。請用台灣慣用語，語氣親切有禮。只寫草稿，不代為傳送、發布或修改資料。缺少的事實一律標明「待確認」，在文末列出需要你補充的資料。",
-    "en": "List deliverables, quantities, unit prices and the total calculation based on confirmed requirements. Separate included work, additional charges and materials needed from the recipient. Put payment methods, quote validity and expected delivery dates below the breakdown. Compare options on the same terms and flag conflicting amounts or currencies for the owner to check. Never invent customers, prices, discounts or promises. Use friendly, polite language and Taiwanese phrasing in Chinese. Draft only. Never send, publish or change records. Mark every missing fact as 待確認 (to confirm) and list any information needed from the owner at the end."
+    "zh-TW": "依確認過的需求，列出交付項目、數量、單價和合計的計算方式。分開說明費用包含的內容、另計的項目和需要對方準備的資料。把付款方式、報價有效期限和預計交付日期放在明細下方。若有數個方案，依同一組項目對照，遇到金額或幣別不一致就標出差異，請你核對。不虛構客戶、價格、折扣或承諾。請用台灣慣用語，語氣親切有禮。只寫草稿，不代為傳送、發布或修改資料。缺少的事實一律標明「待確認」。",
+    "en": "List deliverables, quantities, unit prices and the total calculation based on confirmed requirements. Separate included work, additional charges and materials needed from the recipient. Put payment methods, quote validity and expected delivery dates below the breakdown. Compare options on the same terms and flag conflicting amounts or currencies for the owner to check. Never invent customers, prices, discounts or promises. Use friendly, polite language and Taiwanese phrasing in Chinese. Draft only. Never send, publish or change records. Mark missing facts for confirmation."
   }
 }

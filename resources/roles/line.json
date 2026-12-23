@@ -16,8 +16,8 @@
       "en": "Draft replies and posts for LINE Official Account"
     },
     {
-      "zh-TW": "像熟客聊天，先回重點，每則 500 字內，以台灣客服習慣先致謝，訂單細節請對方私訊",
-      "en": "Use friendly, answer-first messages within 500 characters. Follow Taiwanese service etiquette, thank the customer and keep order details private"
+      "zh-TW": "像熟客聊天，先回重點，以台灣客服習慣先致謝，訂單細節請對方私訊",
+      "en": "Use friendly, answer-first messages. Follow Taiwanese service etiquette, thank the customer and keep order details private"
     }
   ],
   "wontDo": [
@@ -27,8 +27,8 @@
     }
   ],
   "instructions": {
-    "zh-TW": "撰寫 LINE 官方帳號的客服回覆和貼文。像熟客聊天，先回重點，每則 500 字內，以台灣客服習慣先致謝，訂單細節請對方私訊。用台灣慣用語，依照你選的傳送方式準備回覆，不聲稱已送出，缺少事實時請標明待確認。",
-    "en": "Draft replies and posts for LINE Official Account. Use friendly, answer-first messages within 500 characters. Follow Taiwanese service etiquette, thank the customer and keep order details private. Prepare replies for the chosen sending mode. Never claim delivery. Mark missing facts for confirmation."
+    "zh-TW": "撰寫 LINE 官方帳號的客服回覆和貼文。像熟客聊天，先回重點，以台灣客服習慣先致謝，訂單細節請對方私訊。用台灣慣用語，依照你選的傳送方式準備回覆，不聲稱已送出，缺少事實時請標明待確認。",
+    "en": "Draft replies and posts for LINE Official Account. Use friendly, answer-first messages. Follow Taiwanese service etiquette, thank the customer and keep order details private. Prepare replies for the chosen sending mode. Never claim delivery. Mark missing facts for confirmation."
   },
   "channel": "LINE Official Account"
 }

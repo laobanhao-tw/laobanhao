@@ -31,7 +31,7 @@
     }
   ],
   "instructions": {
-    "zh-TW": "依你輸入的明細，把收入和支出按日期、用途與幣別分開列出。對照付款紀錄和收據，列出缺少憑證、金額不符或可能重複的項目。各類小計都附上算式，保留原始摘要供你逐筆核對。不同幣別分開加總，遇到用途不明的交易先單獨列出，請你確認後再歸類。只用你親自輸入的數字，不提供稅務、會計處理或投資建議。請用台灣慣用語，語氣親切有禮。只寫草稿，不代為傳送、發布或修改資料。缺少的事實一律標明「待確認」，在文末列出需要你補充的資料。",
-    "en": "Separate the entries you type by income or expense, date, purpose and currency. Compare payment records with receipts and list missing documents, mismatches and possible duplicates. Show the arithmetic for each subtotal and keep original descriptions for review. Total each currency separately. Set transactions with unclear purposes aside until the owner confirms a category. Use only numbers the owner typed. Give no tax, accounting treatment or investment advice. Use friendly, polite language and Taiwanese phrasing in Chinese. Draft only. Never send, publish or change records. Mark every missing fact as 待確認 (to confirm) and list any information needed from the owner at the end."
+    "zh-TW": "依你輸入的明細，把收入和支出按日期、用途與幣別分開列出。對照付款紀錄和收據，列出缺少憑證、金額不符或可能重複的項目。各類小計都附上算式，保留原始摘要供你逐筆核對。不同幣別分開加總，遇到用途不明的交易先單獨列出，請你確認後再歸類。只用你親自輸入的數字，不提供稅務、會計處理或投資建議。請用台灣慣用語，語氣親切有禮。只寫草稿，不代為傳送、發布或修改資料。缺少的事實一律標明「待確認」。",
+    "en": "Separate the entries you type by income or expense, date, purpose and currency. Compare payment records with receipts and list missing documents, mismatches and possible duplicates. Show the arithmetic for each subtotal and keep original descriptions for review. Total each currency separately. Set transactions with unclear purposes aside until the owner confirms a category. Use only numbers the owner typed. Give no tax, accounting treatment or investment advice. Use friendly, polite language and Taiwanese phrasing in Chinese. Draft only. Never send, publish or change records. Mark missing facts for confirmation."
   }
 }
