@@ -1,4 +1,5 @@
 // Manual gate: LAOBANHAO_REAL=1 npm run e2e -- real
+// Optional: LAOBANHAO_REAL_CLI='my-model-cli --max-tokens 1500' sends prompts on stdin and reads replies from stdout.
 import { _electron, expect, test, type ElectronApplication } from '@playwright/test'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
@@ -82,16 +83,17 @@ export function draftFaults(text: string, kind: DraftKind, facts: string, reques
   const [title, ...description] = text.split('\n')
   const policyText = kind === 'listing' ? description.join('\n') : text
   const sentences = policyText.replace(/#[\p{L}\p{M}\p{N}_]+/gu, '').split(/[。！？；!?;\n]/)
-  const conditions = [
-    [/7\s*天鑑賞期/, /網購/, /網購[^。！？；\n]*7\s*天鑑賞期/, 'Return window omits 網購'],
-    [/宅配|到府配送/, /本島/, /本島[^。！？；\n]*宅配/, 'Delivery omits 本島'],
-  ] as const
+  const returnWindow =
+    [/7\s*天鑑賞期/, /網購/, /網購[^。！？；\n]*7\s*天鑑賞期/, 'Return window omits 網購'] as const
+  const delivery =
+    [/宅配|到府配送/, /本島/, /本島[^。！？；\n]*宅配/, 'Delivery omits 本島'] as const
+  const conditions = kind === 'other' ? [returnWindow] : [returnWindow, delivery]
   for (const [rule, condition, source, fault] of conditions) {
     if (source.test(facts) && sentences.some(sentence => rule.test(sentence) && !condition.test(sentence)))
       faults.push(fault)
   }
-  if (/營業時間[^。！？；\n]*到店取貨/.test(facts) &&
-    sentences.some(sentence => /到店(?:取貨|自取)|店取/.test(sentence)) &&
+  if (kind !== 'other' && /營業時間[^。！？；\n]*到店取貨/.test(facts) &&
+    sentences.some(sentence => /到店(?:取貨|自取)|店取|取貨與宅配/.test(sentence)) &&
     !/營業時間|\d{1,2}:\d{2}\s*(?:到|至|[-～~])\s*\d{1,2}:\d{2}/.test(policyText))
     faults.push('Pickup omits business hours')
   for (const claim of ['手工燒製', '質感細膩', '手工台灣茶具', '手作質感', '告知訂單編號', '盡快確認退換貨流程']) {
@@ -129,22 +131,21 @@ export function draftFaults(text: string, kind: DraftKind, facts: string, reques
 const workerSystem = 'You are a helpful teammate in a small business office in Taiwan. Reply in the language of the request. When that language is Chinese, write Traditional Chinese with Taiwan wording (繁體中文，台灣用語) and never Simplified Chinese. Write drafts only. Follow the format the request asks for; when it asks for none, give one ready-to-use answer in plain text without Markdown symbols.'
 const token = 'hbt_' + 'a'.repeat(43)
 
-function askCheap(model: string, prompt: string, timeout: number) {
+function runModelCli([program, ...args]: string[], prompt: string, timeout: number) {
   return new Promise<{ reply: string; ok: boolean }>(done => {
-    // ponytail: mirror the worker's 1,500 output tokens.
-    const child = spawn('ask-cheap', ['-m', model, '-t', '1500', '--who', 'laobanhao-real-walk'])
+    const child = spawn(program, args, { shell: false })
     let reply = ''
     let failed = false
     const fail = (error: Error) => {
       failed = true
-      console.error('ask-cheap:', error.message)
+      console.error('Model CLI:', error.message)
     }
     child.stdout.setEncoding('utf8').on('data', chunk => { reply += chunk })
     child.stderr.on('data', chunk => { process.stderr.write(chunk) })
     child.stdin.on('error', fail)
     child.on('error', fail)
     const timer = setTimeout(() => {
-      console.error('ask-cheap: timed out')
+      console.error('Model CLI: timed out')
       child.kill('SIGKILL')
       child.stdin.destroy()
       child.stdout.destroy()
@@ -161,10 +162,10 @@ function askCheap(model: string, prompt: string, timeout: number) {
 
 test.skip(process.env.LAOBANHAO_REAL !== '1', 'set LAOBANHAO_REAL=1')
 test('a real shop sets up its team and receives drafts', async () => {
-  const via = process.env.LAOBANHAO_REAL_VIA
-  if (via !== undefined && via !== 'ask-cheap') throw new Error('Unknown LAOBANHAO_REAL_VIA: ' + via)
-  const model = process.env.LAOBANHAO_REAL_MODEL || 'deepseek'
-  const resultsPath = via ? `.cache/real-replies-${via}-${encodeURIComponent(model)}.json` : '.cache/real-replies.json'
+  const cli = process.env.LAOBANHAO_REAL_CLI?.trim().split(/\s+/)
+  if (cli && !cli[0]) throw new Error('LAOBANHAO_REAL_CLI requires a program')
+  const maxPromptBytes = Number(process.env.LAOBANHAO_REAL_MAX_PROMPT_BYTES?.trim() || NaN)
+  const resultsPath = cli ? '.cache/real-replies-cli.json' : '.cache/real-replies.json'
   // ponytail: 47 task calls (30 for the original six, 15 for three more assistant turns, and two single-recipient jobs), plus two revisions.
   const taskBudget = 47
   const budget = taskBudget + 2
@@ -196,7 +197,7 @@ test('a real shop sets up its team and receives drafts', async () => {
     try {
       const chunks: Buffer[] = []
       for await (const chunk of request) chunks.push(chunk)
-      if (via === 'ask-cheap') {
+      if (cli) {
         const route = request.method + ' ' + path
         if (route === 'POST /api/accounts') return send(201, { token, ...account() })
         if (route !== 'GET /api/account' && route !== 'POST /api/work') return send(404, { error: 'not_found' })
@@ -208,11 +209,10 @@ test('a real shop sets up its team and receives drafts', async () => {
         // Flatten the worker's system and user messages in order, preserving the app's data fences verbatim.
         const prompt = workerSystem + '\n\n' + user
         const promptBytes = Buffer.byteLength(prompt)
-        // ponytail: flag ask-cheap's 8 KB input ceiling and still send the original prompt.
-        if (promptBytes > 8000) faults.push({ task: `/api/work call ${call}`, fault: `prompt over 8 KB: ${promptBytes} bytes` })
+        if (Number.isFinite(maxPromptBytes) && promptBytes > maxPromptBytes)
+          faults.push({ task: `/api/work call ${call}`, fault: `prompt over ${maxPromptBytes} bytes: ${promptBytes} bytes` })
         const start = Date.now()
-        // ponytail: allow 90 seconds for ask-cheap within the existing walk deadline.
-        const work = askCheap(model, prompt, Math.max(1, Math.min(90_000, deadline - start))).then(({ reply, ok }) => {
+        const work = runModelCli(cli, prompt, Math.max(1, Math.min(90_000, deadline - start))).then(({ reply, ok }) => {
           workCalls.push({ call, prompt, promptBytes, reply, replyCharacters: [...reply].length, elapsedMs: Date.now() - start })
           if (!ok) return send(503, { error: 'busy' })
           freeLeftToday--
@@ -254,7 +254,7 @@ test('a real shop sets up its team and receives drafts', async () => {
     before: string; revised: string | null; elapsedMs: number; error: string | null }[] = []
   const save = () => writeFileSync(resultsPath, JSON.stringify({
     calls, errors, results, revisions, faults,
-    ...(via && { via, model, workCalls: workCalls.sort((a, b) => a.call - b.call) }),
+    ...(cli && { workCalls: workCalls.sort((a, b) => a.call - b.call) }),
   }, null, 2))
   let app: ElectronApplication | undefined
   try {

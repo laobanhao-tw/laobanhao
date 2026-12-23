@@ -1,6 +1,7 @@
 # Draft quality judge
 
-Run this from the repo root to assemble the judge input with the saved drafts and the exact sample shop facts. Append the results file path when using a different provider. Give the output to a second model.
+Run this from the repo root to assemble the judge input with the saved drafts and the exact sample shop facts. Give the output to a second model.
+For a walk run with `LAOBANHAO_REAL_CLI='my-model-cli --max-tokens 1500'` (prompt on stdin, answer on stdout), append `.cache/real-replies-cli.json` to the command below.
 
 ```sh
 node -e 'const fs = require("node:fs"); const read = path => fs.readFileSync(path, "utf8"); const prompt = read("tests/judge-prompt.md").split("\n## Judge prompt\n")[1].trim(); const facts = read("tests/e2e/real.spec.ts").split("const shopFacts = ")[1].split("\n} as const")[0] + "\n}"; const { results, revisions } = JSON.parse(read(process.argv[1] || ".cache/real-replies.json")); console.log(prompt + "\n\nSAMPLE SHOP FACTS\n" + facts + "\n\nSAVED DRAFTS\n" + JSON.stringify({ results, revisions }, null, 2));'

@@ -185,6 +185,9 @@ it.each([
       'Unsupported detail: 手工台灣茶具', 'Product title contains price, pickup or delivery']],
   ['return reply', 'chat', '親愛的顧客您好，感謝您的來信。我們提供 7 天鑑賞期，請在收到商品後透過 LINE 聯繫我們，並告知訂單編號，我們會盡快確認退換貨流程。',
     ['Chat opens like a letter', 'Return window omits 網購', 'Unsupported detail: 告知訂單編號', 'Unsupported detail: 盡快確認退換貨流程']],
+  ['owner announcement checklist', 'other', '3. 準備公告文字，寫明付款方式、取貨與宅配方式。', []],
+  ['social announcement', 'social', '3. 準備公告文字，寫明付款方式、取貨與宅配方式。',
+    ['Delivery omits 本島', 'Pickup omits business hours']],
   ['雙11 checklist', 'other', '整理庫存與包裝物料，預估出貨量並聯繫物流確認截單時間。準備7天鑑賞期提醒。',
     ['Return window omits 網購', 'Use 包材', 'Specify 物流最晚收件時間']],
 ] as const)('reports the expected faults in the saved %s', (_name, kind, draft, faults) => {
