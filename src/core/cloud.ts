@@ -33,6 +33,8 @@ export function connect(base: string, storage: Tokens, request = fetch) {
     const signal = AbortSignal.timeout(60_000)
     try {
       const url = new URL('/api/' + path, safeBase(base))
+      const canRetryWork = path === 'work' || path === 'accounts'
+      const networkFailure = () => new EngineError(signal.aborted ? 'cloudBusy' : 'cloudNetwork')
       const res = await request(url.href, {
         method: remove ? 'DELETE' : body ? 'POST' : 'GET', redirect: 'error', signal,
         headers: {
@@ -40,6 +42,9 @@ export function connect(base: string, storage: Tokens, request = fetch) {
           ...(token && { Authorization: 'Bearer ' + token }),
         },
         body: body && JSON.stringify(body),
+      }).catch(error => {
+        if (canRetryWork && !(error instanceof EngineError) && error?.name !== 'TimeoutError') throw networkFailure()
+        throw error
       })
       if (path.startsWith('line/')) {
         const difference = Date.parse(res.headers.get('Date') ?? '') - Date.now()
@@ -48,7 +53,10 @@ export function connect(base: string, storage: Tokens, request = fetch) {
         if (res.status === 204) return {} as Reply
       }
       if (remove && res.status === 404) return {} as Reply
-      const data = await res.json()
+      const data = await res.json().catch(error => {
+        if (canRetryWork && error instanceof TypeError) throw networkFailure()
+        throw error
+      })
       if (res.ok) return data
       if (res.status === 401 && data.error === 'bad_token' && token) {
         if (storage.has() && readToken() === token) {

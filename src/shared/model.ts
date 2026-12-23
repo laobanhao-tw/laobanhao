@@ -72,7 +72,7 @@ export type Status = 'working' | 'done' | 'problem'
 export type Failure = {
   engine: Engine
   kind: 'engineMissing' | 'engineSignIn' | 'engineProvider' | 'engineTimeout' | 'engineEmpty' | 'engineKey'
-    | 'paidOnly' | 'allowanceAccount' | 'allowanceGlobal' | 'cloudBusy' | 'tooLong' | 'badCode' | 'redeemSlow'
+    | 'paidOnly' | 'allowanceAccount' | 'allowanceGlobal' | 'cloudBusy' | 'cloudNetwork' | 'tooLong' | 'badCode' | 'redeemSlow'
 }
 export type Step = {
   memberId: string
@@ -163,6 +163,7 @@ export type API = {
   organizeBusiness(text: string): Promise<Business | undefined>
   see(input: Reading): Promise<{ text: string } | { error: Failure['kind'] | 'screenshotUnavailable' }>
   submit(text: string, screenshotText?: string): Promise<void>
+  retryStep(taskId: string, index: number): Promise<void>
   reviseDraft(id: string, body: string, revision: Revision): Promise<boolean>
   skipQuestions(id: string): Promise<void>
   remember(id: string, rule: string): Promise<void>

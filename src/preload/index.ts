@@ -30,6 +30,7 @@ const api: API = {
   organizeBusiness: text => ipcRenderer.invoke('organizeBusiness', text),
   see: input => ipcRenderer.invoke('see', input),
   submit: (text, screenshotText) => ipcRenderer.invoke('submit', text, screenshotText),
+  retryStep: (taskId, index) => ipcRenderer.invoke('retryStep', taskId, index),
   copyDraft: (id, body) => ipcRenderer.invoke('copyDraft', id, body),
   reviseDraft: (id, body, revision) => ipcRenderer.invoke('reviseDraft', id, body, revision),
   skipQuestions: id => ipcRenderer.invoke('skipQuestions', id),

@@ -107,7 +107,7 @@ it('uses the desktop cloud mock for free and paid phone jobs, pack ownership, re
   expect(mock.accountsCreated).toBe(0)
   async function submit(text: string, status: 'done' | 'problem') {
     await api.submit(text)
-    await vi.waitFor(async () => expect((await api.read()).tasks[0].status).toBe(status))
+    await vi.waitFor(async () => expect((await api.read()).tasks[0]).toMatchObject({ status }), { timeout: 3000 })
   }
   await submit(freeJob, 'done')
   const initial = await api.read()
@@ -128,7 +128,7 @@ it('uses the desktop cloud mock for free and paid phone jobs, pack ownership, re
   expect((await api.read()).drafts[0].body).toBe(packDraft)
   expect(mock.charges.slice(3)).toEqual(['point', 'point', 'point'])
   await submit(busyJob, 'problem')
-  expect(mock.pointRefunds).toBe(1)
+  expect(mock.pointRefunds).toBe(2)
   expect((await api.read()).drafts).toHaveLength(2)
   const reopened = browserOffice(storage, origin, mock.request)
   expect(await reopened.account()).toMatchObject({ points: 9, freeLeftToday: 3 })

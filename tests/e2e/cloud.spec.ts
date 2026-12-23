@@ -159,7 +159,7 @@ test('use built-in AI, redeem points and a pack, and reopen with the updated pac
     await submit(busyJob)
     await expect(alert).toContainText('AI 現在比較忙，請稍後再試')
     await expect(page.locator('aside .card')).toHaveCount(2)
-    expect(mock.pointRefunds).toBe(1)
+    expect(mock.pointRefunds).toBe(2)
     await button('設定').click()
     await balance(9)
     await expect(pointsPanel()).toContainText(/今日免費次數\s*3\s*[/／]\s*3/)

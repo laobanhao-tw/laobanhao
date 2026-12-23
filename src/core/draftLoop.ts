@@ -1,5 +1,6 @@
 import { cleanText } from './business'
-import type { Draft, OwnerQuestion } from '../shared/model'
+import { translate } from '../shared/i18n'
+import type { Draft, Language, OwnerQuestion } from '../shared/model'
 
 // ponytail: keep the owner’s question card short and the choices readable.
 const questionLimit = 3
@@ -13,6 +14,32 @@ const marker = /^(?:【需要老闆回答】|\[Owner, please answer\])$/i
 const bullet = /^\s*(?:[-*•]\s+|[（(]?\d+[.)）、．]\s*)/
 const fence = /^\s*(`{3,}|~{3,})/
 const clipped = (text: string, limit: number) => text.trimStart().slice(0, limit).replace(/[\ud800-\udbff]$/, '').trimEnd()
+
+export function outputContract(language: Language, line = false) {
+  // ponytail: set the length and hashtag ceilings in the prompt without cutting off finished prose.
+  return [
+    translate(language, 'outputRule'),
+    translate(language, line ? 'lineOutputLength' : 'outputLength'),
+    translate(language, 'questionRule'),
+  ].join('\n')
+}
+
+export function cleanDraft(body: string) {
+  const lines = body.trim().split(/\r\n?|\n/).map(line => line
+    .replace(/^[ \t]{0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#{1,6})?[ \t]*$/, '$1')
+    .replace(/(?:[a-z][\w+.-]*:\/\/|mailto:|www\.)\S+|#[\p{L}\p{M}\p{N}_]+|(?<!\w)(\*{1,3}|_{1,3})(?=\S)(.+?)(?<=\S)\1(?!\w)/giu,
+      (match, _mark, text) => text ?? match)
+    .replace(/^([ \t]*)- /, '$1・'))
+  const label = /^[\p{L} \t]+[:：]\s*$/u
+  if (label.test(lines[0])) lines.shift()
+  if (label.test(lines.at(-1) ?? '')) lines.pop()
+  return lines.join('\n').replace(/\n(?:[ \t]*\n){2,}/g, '\n\n').trim()
+}
+
+export function readyDraft(raw: string) {
+  const draft = parseDraft(raw)
+  return { ...draft, body: cleanDraft(draft.body) }
+}
 
 export function parseDraft(raw: string): { body: string; questions?: OwnerQuestion[] } {
   const lines = raw.replace(/\r\n?/g, '\n').split('\n')

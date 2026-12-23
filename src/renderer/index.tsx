@@ -129,6 +129,9 @@ function History({ data, close }: { data: Office } & Close) {
               <strong>{data.members.find((m) => m.id === step.memberId)?.name}</strong> · {t(step.status)}
               <p>{step.instruction}</p>
               {step.failure && <Problem failure={step.failure} />}
+              {step.status === 'problem' && <button
+                disabled={data.tasks.some(task => task.status === 'working')}
+                onClick={() => act(window.office.retryStep(task.id, i), 'taskError')}>{t('retryStep')}</button>}
               <div className="body">{step.result}</div>
             </section>
           ))}

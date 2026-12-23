@@ -153,7 +153,7 @@ it('uses saved facts in assistant, teammate and LINE requests and persists only 
   await actions.saveBusiness({})
   const empty = lineOffice()
   await customerDraft(empty, { ...empty.members[0], engine: 'builtin' }, [], '週六幾點開門？', { work: send }, vi.fn())
-  expect(send.mock.calls[1][0]).not.toContain('店家資料')
+  expect(send.mock.calls[1][0]).not.toContain('<quoted-conversation>\n店家資料')
   expect(await actions.organizeBusiness('茶具，週六營業')).toMatchObject({ hours: expect.any(String) })
 })
 

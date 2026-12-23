@@ -16,8 +16,8 @@
       "en": "Draft replies and posts for WhatsApp"
     },
     {
-      "zh-TW": "簡短問候後給一個下一步，文字訊息 4,096 字內，以台灣客服習慣先致謝，訂單細節請對方私訊",
-      "en": "Greet briefly and give one next step within 4,096 characters. Follow Taiwanese service etiquette, thank the customer and keep order details private"
+      "zh-TW": "簡短問候後給一個下一步，以台灣客服習慣先致謝，訂單細節請對方私訊",
+      "en": "Greet briefly and give one next step. Follow Taiwanese service etiquette, thank the customer and keep order details private"
     }
   ],
   "wontDo": [
@@ -27,8 +27,8 @@
     }
   ],
   "instructions": {
-    "zh-TW": "撰寫 WhatsApp 的客服回覆和貼文。簡短問候後給一個下一步，文字訊息 4,096 字內，以台灣客服習慣先致謝，訂單細節請對方私訊。用台灣慣用語，只寫草稿，不代為操作或聲稱已送出，缺少事實時請標明待確認。",
-    "en": "Draft replies and posts for WhatsApp. Greet briefly and give one next step within 4,096 characters. Follow Taiwanese service etiquette, thank the customer and keep order details private. Draft only. Never take action or claim delivery. Mark missing facts for confirmation."
+    "zh-TW": "撰寫 WhatsApp 的客服回覆和貼文。簡短問候後給一個下一步，以台灣客服習慣先致謝，訂單細節請對方私訊。用台灣慣用語，只寫草稿，不代為操作或聲稱已送出，缺少事實時請標明待確認。",
+    "en": "Draft replies and posts for WhatsApp. Greet briefly and give one next step. Follow Taiwanese service etiquette, thank the customer and keep order details private. Draft only. Never take action or claim delivery. Mark missing facts for confirmation."
   },
   "channel": "WhatsApp"
 }

@@ -3,9 +3,9 @@ import { screenshotTextLimit } from '../shared/screenshots'
 import { claudeModels, hasModelChoice, validModelName, engines, furnishings, kinds, legacyShirts, migrateBusinessKind, remainingSeats, seatLimit, shirts, type API, type Engine, type Member, type Hire, type Office, type OfficeView, type Task } from '../shared/model'
 import { customInstructions, findRole, role } from '../shared/roles'
 import { canPlace, firstFree, floorSize } from './grid'
-import { EngineError } from './engine'
+import { EngineError, retryBuiltin } from './engine'
 import { failure, perform, revisionPrompt } from './tasks'
-import { parseDraft, validQuestions, versionLimit } from './draftLoop'
+import { readyDraft, validQuestions, versionLimit } from './draftLoop'
 import { memoryLimit, noteLimit } from '../shared/business'
 import { translate } from '../shared/i18n'
 import { freshSeed } from '../shared/wardrobe'
@@ -174,7 +174,8 @@ export function createOffice(host: Host) {
     for (const task of data.tasks) {
       if (task.screenshotText !== undefined) task.screenshotText = attachment(task.screenshotText)
       if (task.status === 'working') task.status = 'problem'
-      for (const step of task.steps) if (step.status === 'working') step.status = 'problem'
+      for (const step of task.steps) if (step.status === 'working' || (task.status === 'problem' && step.status === 'idle'))
+        step.status = 'problem'
     }
     office = data
     host.save(JSON.stringify(office))
@@ -195,7 +196,22 @@ export function createOffice(host: Host) {
   }
   function ask(member: Member & { engine: Engine }, prompt: string, demo: () => string, usePoints?: boolean) {
     requireValid(/^[0-9a-f-]{36}$/.test(member.id))
-    return host.run(member, prompt, demo, cloud && (() => cloud.work(prompt, usePoints)))
+    return host.run(member, prompt, demo, cloud && (() => retryBuiltin(() => cloud.work(prompt, usePoints))))
+  }
+  function runTask(task: Task, retryIndex?: number) {
+    const usePoints = office.profile!.usePoints
+    void perform(
+      view(), task, (member, prompt, demo) => ask(member, prompt, demo, usePoints), save,
+      draft => office.drafts.unshift(draft), retryIndex,
+    ).catch(() => {
+      task.status = 'problem'
+      for (const step of task.steps) if (step.status === 'working' || step.status === 'idle') step.status = 'problem'
+      try {
+        save()
+      } catch {
+        notify()
+      }
+    })
   }
   const actions: Omit<API, 'line' | 'checkUpdate' | 'installUpdate'> = {
     onChange(listener) {
@@ -367,7 +383,7 @@ export function createOffice(host: Host) {
       try {
         const task = office.tasks.find(task => task.id === draft.taskId)
         const prompt = revisionPrompt(data, member, task, body, guidance)
-        const next = parseDraft(await ask(member, prompt, () => translate(profile.language, 'demoRevision'), profile.usePoints))
+        const next = readyDraft(await ask(member, prompt, () => translate(profile.language, 'demoRevision'), profile.usePoints))
         if (!next.body) throw new EngineError('engineEmpty')
         await persist(() => {
           const draft = current()
@@ -457,21 +473,21 @@ export function createOffice(host: Host) {
         office.tasks.shift()
         throw e
       }
-      const usePoints = office.profile.usePoints
-      void perform(
-        view(),
-        task,
-        (member, prompt, demo) => ask(member, prompt, demo, usePoints),
-        save,
-        draft => office.drafts.unshift(draft),
-      ).catch(() => {
+      runTask(task)
+    },
+    async retryStep(taskId, index) {
+      requireValid(office.profile && Number.isSafeInteger(index) && index >= 0 &&
+        !office.tasks.some(task => task.status === 'working'))
+      const task = office.tasks.find(task => task.id === taskId)
+      requireValid(task?.status === 'problem' && task.steps[index]?.status === 'problem')
+      task.status = 'working'
+      try {
+        save()
+      } catch (error) {
         task.status = 'problem'
-        try {
-          save()
-        } catch {
-          notify()
-        }
-      })
+        throw error
+      }
+      runTask(task, index)
     },
   }
 
