@@ -32,7 +32,7 @@ function draftFaults(text: string, kind: Kind, facts: string) {
     faults.push('Contains Markdown')
   if (kind === 'englishChat' && /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f]/u.test(text))
     faults.push('English draft contains CJK text')
-  if (kind !== 'englishChat' && /[们这说对时为国门间问么让应该发现开关业务产报写请谢欢买卖货单订费风简优惠块钱边还没会东给样种类号]/.test(text))
+  if (kind !== 'englishChat' && /[们这说对时为国门间问么让应该发现开关业务产报写请谢欢买卖货单订费风简优块钱边还没会东给样种类号]/.test(text))
     faults.push('Traditional Chinese draft contains Simplified Chinese')
   for (const claim of ['無鉛', '無毒', '微波', '洗碗機', '工作天出貨'])
     if (text.includes(claim) && !facts.includes(claim)) faults.push('Unsupported claim: ' + claim)

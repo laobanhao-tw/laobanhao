@@ -165,7 +165,8 @@ test('phone office, drafts, cloud, touch seating and persistence', async ({ page
   await box.fill(busyJob)
   await tap('交給助理')
   await expect(page.locator('.composer')).toContainText('AI 現在比較忙')
-  expect(mock.pointRefunds).toBe(1)
+  // A busy step is tried once more, so the point is held and returned twice.
+  expect(mock.pointRefunds).toBe(2)
   await tap('調整座位')
   await page.locator('.desk.front').tap()
   await layout(page)
