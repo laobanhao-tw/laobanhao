@@ -31,6 +31,7 @@ function page(...raw: Uint8Array[]) {
 let root: string
 beforeEach(() => {
   vi.useFakeTimers({ now })
+  mkdirSync('.cache', { recursive: true }) // a clean checkout has no .cache folder
   root = mkdtempSync(resolve('.cache', 'mail-unit-'))
 })
 afterEach(() => {

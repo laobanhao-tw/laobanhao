@@ -32,6 +32,32 @@
 
 ![需要你看裡的兩份草稿，可以編輯、複製或核准](docs/screenshots/inbox.png)
 
+## 草稿不滿意，就請夥伴修改
+
+資料不夠時，夥伴可能會在草稿完成前問最多 3 個簡短問題，請到「需要你回答」補充。
+
+![草稿上的「需要你回答」，可選答案或自己輸入](docs/screenshots/needs-answer.png)
+
+選「短一點」或「更親切」，也可以自己寫想怎麼改，再按「請夥伴修改」。每份草稿最多保留 5 個舊版本，點「上一版」或「下一版」就能切換。
+
+![草稿下方的改稿選項、自訂輸入欄和版本切換按鈕](docs/screenshots/revise-draft.png)
+
+想讓同一位夥伴以後都照某個方式寫，例如「客服回覆不用表情符號」，可以到夥伴資料的「記住的事」新增。
+
+![夥伴資料裡的「記住的事」，可新增或刪除交代過的寫作習慣](docs/screenshots/teammate-memory.png)
+
+## 圖片和檔案（加值功能）
+
+免費方案可以用文字交代工作。要加入截圖、照片、PDF、Word、Excel 或文字檔，需要有點數或加購任一擴充包。
+
+圖片和 PDF 由內建 AI 讀取，每次用 1 點，有擴充包時會使用當日額度。Word、Excel 和文字檔由裝置直接讀取。
+
+支援 PNG、JPEG、WebP、PDF、DOCX、XLSX、TXT、CSV 和 MD。一次最多選 3 個附件，其中 PDF 最多 2 個。PDF 每個上限 2 MB，TXT、CSV 和 MD 每個上限 1 MB。
+
+![交代工作時，輸入欄下方列出已加入的圖片和檔案](docs/screenshots/task-files.png)
+
+![圖片和檔案的加值功能提示，可查看點數和方案或繼續用文字](docs/screenshots/paid-reading.png)
+
 ## 手機版
 
 用手機開啟[老闆好](https://laobanhao.pages.dev/app/)，在「辦公室」交代工作，到「草稿」查看、修改和核准。想換座位，點「調整座位」，再點夥伴和亮起的空格。
@@ -68,9 +94,14 @@
 ## 怎麼開始用
 
 1. 選「繁體中文」，填入你的名字，再選使用類型，例如「電商」或「補教業」。選「個人使用」時，辦公室名稱可以留白，例如你叫小安，預設名稱就是「小安 的辦公室」。
-2. 幫助理取名、挑服裝顏色，想換造型就按「產生另一個」。你可以保留推薦的夥伴，也可以先取消勾選，再選部門、挑夥伴。接著選「示範版」，按「進入辦公室」。
-3. 在左下方輸入「請幫我整理週末新品上市的工作」，按「交給助理」。
-4. 到「需要你看」點「查看或編輯」。改好後按「儲存」，確認內容再按「核准」。要用的時候，到「已核准」按「複製」，貼到要使用的地方。
+2. 幫助理取名、挑服裝顏色，想換造型就按「產生另一個」。你可以保留推薦的夥伴，也可以先取消勾選。聘請時先選部門，再選該部門的職位，例如選「行銷部」再選「行銷文案」。接著選「示範版」，按「進入辦公室」。
+3. 到「設定」開啟「店家資料」，可以先花約三分鐘填寫營業時間、商品價格、付款方式、出貨或取貨方式和退換貨規則。夥伴會用你填的店家資料寫草稿。
+4. 在左下方輸入「請幫我整理週末新品上市的工作」，按「交給助理」。
+5. 到「需要你看」點「查看或編輯」。改好後按「儲存」，確認內容再按「核准」。要用的時候，到「已核准」按「複製」，貼到要使用的地方。
+
+![夥伴表單先選部門，再從下方清單選職位](docs/screenshots/teammate-form.png)
+
+![店家資料表單，可填寫營業時間和商品價格等資訊](docs/screenshots/business-facts.png)
 
 ## 有哪些夥伴
 
@@ -160,6 +191,10 @@ LINE Pay、綠界、藍新的自動查帳，之後開放。
 
 按「調整座位」，把桌子拖到空格，或按 Tab 選到桌子後用方向鍵移動。選好家具再按「新增家具」，按家具上的 × 就能移除，最後按「完成調整」。
 
+**免費方案可以加圖片或檔案嗎？**
+
+免費方案可直接輸入或貼上文字。要用「加入圖片或檔案」，需要有點數或加購任一擴充包。
+
 **工作和草稿存在哪裡？**
 
 「工作紀錄」可以查看過去的分工。辦公室資料和草稿都存在這台電腦的 `office.json`，能直接讀取，請妥善保管。備份前先關閉程式。DeepSeek 密鑰由電腦加密後另外儲存。
@@ -186,6 +221,12 @@ Open **Assets** on the release page to find the installer. The installers are un
 Choose English and keep Demo selected to try sample drafts without an account. Use Settings to change the default AI for new hires or click a desk to change an existing teammate. Claude Code, Codex and experimental Antigravity require separate setup. DeepSeek uses an encrypted key. External providers receive your business details and tasks and may charge fees.
 
 The local `office.json` file contains readable business data and drafts. Close the app before backing it up. Released under the [MIT License](LICENSE).
+
+### What’s new in 0.5
+
+- When hiring, choose a department, then a position. Set aside about three minutes to add hours, prices, payment methods, delivery options and return rules in **Business details**. Teammates use those details in drafts.
+- A teammate may ask up to three short questions before finishing a draft. Pick a revision option or enter your own instruction, then ask the teammate to revise. Use **Previous version** and **Next version** to browse up to five saved earlier versions. Save standing instructions for each teammate under **Remembered preferences**.
+- The free plan takes text. Attachments require points or any add-on pack. The built-in AI reads screenshots, photos and PDFs for one point per read or from the pack’s daily allowance. Word (.docx), Excel (.xlsx) and text files (.txt, .csv, .md) are read on the device. Select up to three attachments at a time, including up to two PDFs of 2 MB each.
 
 ### Let a teammate answer your LINE Official Account
 

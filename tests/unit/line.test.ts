@@ -1,5 +1,5 @@
 import { createHmac, webcrypto } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { cloudClient } from '../../src/main/cloud'
@@ -110,6 +110,7 @@ function setup(offset?: number) {
   const base = 'http://127.0.0.1:1234'
   const account = 'hbt_' + 'a'.repeat(43)
   const fake = fakeLine(account)
+  mkdirSync('.cache', { recursive: true }) // a clean checkout has no .cache folder
   const dir = mkdtempSync(resolve('.cache', 'line-unit-'))
   const data = office()
   const storage = { isEncryptionAvailable: () => true, encryptString: (value: string) => Buffer.from(value).reverse(),
