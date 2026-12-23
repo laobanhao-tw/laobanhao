@@ -1276,6 +1276,7 @@ dialog:has(> .reading-plan) { width: min(480px, 92vw); height: fit-content; inse
 .latest { flex: 1; min-width: 0 }
 .latest p { margin: 0; line-height: 1.35; overflow-wrap: anywhere }
 .latest-owner { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.latest-owner small { display: inline }
 .latest-reply { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden }
 .latest-actions { display: flex; gap: 8px }
 .latest-actions button { white-space: nowrap }

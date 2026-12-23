@@ -131,6 +131,7 @@ test('use built-in AI, redeem points and a pack, and reopen with the updated pac
     await role.check()
     await hire.getByLabel('名字', { exact: true }).fill('小果')
     await hire.getByRole('button', { name: '聘請夥伴', exact: true }).click()
+    await expect(hire).toHaveCount(0)
     await expect(page.getByRole('button', { name: /門市小幫手.*小果/ })).toBeVisible()
 
     await expect(page.locator('.desk')).toHaveCount(5)

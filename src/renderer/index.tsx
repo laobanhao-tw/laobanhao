@@ -427,7 +427,7 @@ function FullOffice({ data, edit, close }: { data: OfficeView; edit: (m: Member)
 }
 function Desktop({ data }: { data: OfficeView }) {
   const profile = data.profile!
-  const [panel, set] = useState<'hire' | 'tasks' | 'settings' | 'business' | Member>()
+  const [panel, set] = useState<'hire' | 'full' | 'tasks' | 'settings' | 'business' | Member>()
   const software = useOffice(s => s.data?.update)
   const [dismissed, dismiss] = useState<string>()
   const [drafts, showDrafts] = useState(false)
@@ -492,7 +492,7 @@ function Desktop({ data }: { data: OfficeView }) {
         <strong className="business">{profile.businessName}</strong>
         {data.line?.active && <LineStatus line={data.line} />}
         <nav>
-          <button onClick={() => set('hire')}>
+          <button onClick={() => set(full ? 'full' : 'hire')}>
             <span aria-hidden="true">＋</span>
             {t('hire')}
           </button>
@@ -573,8 +573,8 @@ function Desktop({ data }: { data: OfficeView }) {
       {shopTab && <ShopDialog key={shopTab} tab={shopTab} links={links} openTask={openTask} close={() => setShop(undefined)} />}
       {panel === 'business' && <BusinessDialog business={profile.business} close={close} />}
       {panel === 'tasks' && <History data={data} close={close} />}
-      {panel === 'hire' && full && <FullOffice data={data} edit={set} close={close} />}
-      {((panel === 'hire' && !full) || typeof panel === 'object') && (
+      {panel === 'full' && <FullOffice data={data} edit={set} close={close} />}
+      {(panel === 'hire' || typeof panel === 'object') && (
         <Editor profile={profile} close={close} member={panel === 'hire' ? undefined : panel} />
       )}
     </>

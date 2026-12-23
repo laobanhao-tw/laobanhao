@@ -413,6 +413,7 @@ test('hires a teammate with custom work instructions and reopens the saved form'
     expect(await hire.evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth)).toBe(true)
     await expect(save).toBeInViewport()
     await save.click()
+    await expect(hire).toHaveCount(0)
     const teammate = () => page.getByRole('button', { name: /網站小幫手.*小程/ })
     await expect(teammate()).toBeVisible()
     await button('聘請夥伴').click()
@@ -506,10 +507,17 @@ test('completes the first day, hires a custom position and frees the seat when t
     await hire.getByRole('button', { name: '使用這個職位' }).click()
     await expect(hire.getByLabel('工作說明', { exact: true })).toHaveValue(/行銷部的市集文案/)
     if (screenshots) await page.screenshot({ path: 'docs/screenshots/custom-position.png' })
+    // This hire takes the last free seat: the form closes without the "office full" notice flashing up.
+    await page.evaluate(() => new MutationObserver((_, observer) => {
+      if (!document.querySelector('dialog[aria-label="座位都坐滿了"]')) return
+      document.body.dataset.flashed = 'true'
+      observer.disconnect()
+    }).observe(document.body, { childList: true, subtree: true }))
     await hire.getByRole('button', { name: '聘請夥伴', exact: true }).click()
     const teammate = page.getByRole('button', { name: /市集文案.*小青/ })
     await expect(hire).toHaveCount(0)
     await expect(teammate).toBeVisible()
+    await expect(page.locator('body')).not.toHaveAttribute('data-flashed', 'true')
     const job = '請市集文案準備週日活動公告'
     await box.fill(job)
     await button('交給助理').click()
