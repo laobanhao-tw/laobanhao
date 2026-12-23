@@ -23,7 +23,20 @@ const requests = [
 ] as const
 type Kind = typeof requests[number]['kind']
 
-function draftFaults(text: string, kind: Kind, facts: string) {
+const shopFacts = {
+  name: '春日雜貨店',
+  audience: '手工茶具，客人大多在家泡台灣茶。',
+  hours: '週二到週日 11:00 到 19:00，週一公休。',
+  ordering: '從 LINE 預訂或到蝦皮賣場下單。',
+  products: '白瓷茶杯 NT$380、青釉茶壺 NT$1,280、手作茶盤 NT$720。',
+  payment: '銀行轉帳或貨到付款。',
+  shipping: '可在營業時間到店取貨，也可選台灣本島宅配。',
+  returns: '網購有 7 天鑑賞期。收到商品後請先透過 LINE 聯絡我們。',
+  faq: '可到店取貨嗎？營業時間內可以。\n可以送禮嗎？可加購禮盒。',
+  voice: '親切',
+} as const
+
+export function draftFaults(text: string, kind: Kind, facts: string, request = '') {
   const faults: string[] = []
   if (/^\s*(?:開場|短段落|互動提問|圖文版|短文版|標題|內文)(?=\s|[:：（(]|$)/m.test(text))
     faults.push('Contains a template label')
@@ -39,10 +52,36 @@ function draftFaults(text: string, kind: Kind, facts: string) {
   if (/缺少細節處已標示|請補充以下資料|\[Owner, please answer\]|【需要老闆回答】/.test(text))
     faults.push('Contains notes for the owner')
 
+  if ((kind === 'chat' || kind === 'englishChat') &&
+    /^\s*(?:親愛的|敬愛的|尊敬的|(?:顧客|客人)?您好|感謝(?:您|你)的來信|Dear\b|Thank(?:s| you) for (?:writing|reaching out|contacting))/i.test(text))
+    faults.push('Chat opens like a letter')
+
+  // Check the sample shop’s named policies one sentence at a time, including qualifiers before a comma.
+  const [title, ...description] = text.split('\n')
+  const policyText = kind === 'listing' ? description.join('\n') : text
+  const sentences = policyText.replace(/#[\p{L}\p{M}\p{N}_]+/gu, '').split(/[。！？；!?;\n]/)
+  const conditions = [
+    [/7\s*天鑑賞期/, /網購/, /網購[^。！？；\n]*7\s*天鑑賞期/, 'Return window omits 網購'],
+    [/宅配|到府配送/, /本島/, /本島[^。！？；\n]*宅配/, 'Delivery omits 本島'],
+    [/到店(?:取貨|自取)|店取/, /營業時間|\d{1,2}:\d{2}\s*(?:到|至|[-～~])\s*\d{1,2}:\d{2}/,
+      /營業時間[^。！？；\n]*到店取貨/, 'Pickup omits business hours'],
+  ] as const
+  for (const [rule, condition, source, fault] of conditions) {
+    if (source.test(facts) && sentences.some(sentence => rule.test(sentence) && !condition.test(sentence)))
+      faults.push(fault)
+  }
+  for (const claim of ['手工燒製', '質感細膩', '手工台灣茶具', '手作質感', '告知訂單編號', '盡快確認退換貨流程']) {
+    if (text.includes(claim) && !facts.includes(claim) && !request.includes(claim))
+      faults.push('Unsupported detail: ' + claim)
+  }
+  if (kind === 'other' && text.includes('包裝物料')) faults.push('Use 包材')
+  if (kind === 'other' && /物流[^。！？；\n]*截單時間/.test(text)) faults.push('Specify 物流最晚收件時間')
+
   // ponytail: allow the brief’s 20% margin on length, with the title and description measured separately.
   const length = (value: string) => [...value.trim()].length
   if (kind === 'listing') {
-    const [title, ...description] = text.split('\n')
+    if (/(?:NT\s*\$|TWD\s*\d|\$\s*\d|\d\s*元|售價|價格|店取|自取|取貨|宅配|配送|運送|出貨|免運|\b(?:price|pick[ -]?up|delivery|shipping)\b)/i.test(title))
+      faults.push('Product title contains price, pickup or delivery')
     if (!description.join('\n').trim()) faults.push('Missing product description')
     if (length(title) > 72) faults.push('Product title exceeds 72 characters')
     if (length(description.join('\n')) > 480) faults.push('Product description exceeds 480 characters')
@@ -129,12 +168,12 @@ test('a real shop sets up its team and receives six kinds of drafts', async () =
     await next()
     await page.getByLabel('你的名字').fill('明美')
     await next()
-    await page.getByLabel('店名或公司名稱').fill('春日雜貨店')
+    await page.getByLabel('店名或公司名稱').fill(shopFacts.name)
     await page.getByLabel('使用類型').selectOption('ecommerce')
     await next()
-    await page.getByLabel('賣什麼、客人是誰').fill('手工茶具，客人大多在家泡台灣茶。')
-    await page.getByLabel('營業或回覆時間').fill('週二到週日 11:00 到 19:00，週一公休。')
-    await page.getByLabel('客人怎麼找到你、怎麼下單').fill('從 LINE 預訂或到蝦皮賣場下單。')
+    await page.getByLabel('賣什麼、客人是誰').fill(shopFacts.audience)
+    await page.getByLabel('營業或回覆時間').fill(shopFacts.hours)
+    await page.getByLabel('客人怎麼找到你、怎麼下單').fill(shopFacts.ordering)
     await next()
     await page.getByLabel('名字', { exact: true }).fill('米米')
     await next()
@@ -147,12 +186,12 @@ test('a real shop sets up its team and receives six kinds of drafts', async () =
     await settings.getByRole('button', { name: '店家資料' }).click()
     const business = page.getByRole('dialog', { name: '店家資料' })
     for (const [label, value] of [
-      ['主要商品或服務與價格', '白瓷茶杯 NT$380、青釉茶壺 NT$1,280、手作茶盤 NT$720。'],
-      ['付款方式', '銀行轉帳或貨到付款。'],
-      ['出貨、取貨或預約方式', '可在營業時間到店取貨，也可選台灣本島宅配。'],
-      ['退換貨或取消規則', '網購有 7 天鑑賞期。收到商品後請先透過 LINE 聯絡我們。'],
-      ['常被問到的問題和你的答案', '可到店取貨嗎？營業時間內可以。\n可以送禮嗎？可加購禮盒。'],
-      ['說話語氣', '親切'],
+      ['主要商品或服務與價格', shopFacts.products],
+      ['付款方式', shopFacts.payment],
+      ['出貨、取貨或預約方式', shopFacts.shipping],
+      ['退換貨或取消規則', shopFacts.returns],
+      ['常被問到的問題和你的答案', shopFacts.faq],
+      ['說話語氣', shopFacts.voice],
     ]) await business.getByLabel(label).fill(value)
     await business.getByRole('button', { name: '儲存', exact: true }).click()
     await expect(business).toHaveCount(0)
@@ -179,7 +218,7 @@ test('a real shop sets up its team and receives six kinds of drafts', async () =
     const read = () => page.evaluate(() => window.office.read())
     const facts = JSON.stringify((await read()).profile?.business ?? {})
     const checkDraft = (draft: Draft, { task, kind }: typeof requests[number], revision = false) => {
-      for (const fault of draftFaults(draft.body, kind, facts))
+      for (const fault of draftFaults(draft.body, kind, facts, task))
         faults.push({ task, draftId: draft.id, ...(revision && { revision }), fault })
     }
     for (const request of requests) {
@@ -253,13 +292,13 @@ test('a real shop sets up its team and receives six kinds of drafts', async () =
     const withQuestions = drafts.slice().reverse().find(draft => draft.questions?.length)
     if (withQuestions?.questions) {
       const known: [RegExp, string][] = [
-        [/海外|國外|運送|出貨|寄送|宅配|取貨|ship|deliver|pickup/i, '可在營業時間到店取貨，也可選台灣本島宅配。'],
-        [/營業|幾點|時間|hours|time/i, '週二到週日 11:00 到 19:00，週一公休。'],
-        [/退|取消|return|refund/i, '網購有 7 天鑑賞期。收到商品後請先透過 LINE 聯絡我們。'],
-        [/價格|茶杯|茶壺|茶盤|price/i, '白瓷茶杯 NT$380、青釉茶壺 NT$1,280、手作茶盤 NT$720。'],
-        [/付款|pay/i, '銀行轉帳或貨到付款。'],
-        [/語氣|tone/i, '親切'],
-        [/下單|聯絡|訂購|contact|order/i, '從 LINE 預訂或到蝦皮賣場下單。'],
+        [/海外|國外|運送|出貨|寄送|宅配|取貨|ship|deliver|pickup/i, shopFacts.shipping],
+        [/營業|幾點|時間|hours|time/i, shopFacts.hours],
+        [/退|取消|return|refund/i, shopFacts.returns],
+        [/價格|茶杯|茶壺|茶盤|price/i, shopFacts.products],
+        [/付款|pay/i, shopFacts.payment],
+        [/語氣|tone/i, shopFacts.voice],
+        [/下單|聯絡|訂購|contact|order/i, shopFacts.ordering],
       ]
       const answers = withQuestions.questions.map(({ q }) =>
         known.find(([pattern]) => pattern.test(q))?.[1] ?? '這項目前還未提供，請標「待確認」。')
